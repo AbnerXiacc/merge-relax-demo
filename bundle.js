@@ -36,7 +36,8 @@
 __def("config.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.FEEDBACK = exports.RULES = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.FEEDBACK = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.stageTarget = stageTarget;
 exports.scoreOfLevel = scoreOfLevel;
 exports.DESIGN_WIDTH = 375;
 exports.DESIGN_HEIGHT = 667;
@@ -64,6 +65,13 @@ exports.LAYOUT = {
     hudHeight: 92,
     aimGap: 6,
 };
+exports.STAGE = {
+    baseTarget: 700,
+    targetStep: 380,
+};
+function stageTarget(stage) {
+    return exports.STAGE.baseTarget + (Math.max(1, stage) - 1) * exports.STAGE.targetStep;
+}
 exports.RULES = {
     dangerLineY: 132,
     dangerGraceSec: 1.6,
@@ -299,6 +307,9 @@ class GameState {
         this.particles = [];
         this.score = 0;
         this.best = 0;
+        this.stage = 1;
+        this.bestStage = 1;
+        this.stageStartScore = 0;
         this.status = 'ready';
         this.aimX = config_1.DESIGN_WIDTH / 2;
         this.nextLevel = randomSpawnLevel();
@@ -306,12 +317,42 @@ class GameState {
         this.dangerTimer = 0;
         this.shake = 0;
         this.best = storage.get('best') || 0;
+        this.bestStage = storage.get('bestStage') || 1;
+    }
+    get target() {
+        return (0, config_1.stageTarget)(this.stage);
+    }
+    get stageProgress() {
+        return this.score - this.stageStartScore;
+    }
+    get stageRatio() {
+        return Math.max(0, Math.min(1, this.stageProgress / this.target));
     }
     reset() {
+        this.stage = 1;
+        this.stageStartScore = 0;
+        this.score = 0;
+        this.clearBoard();
+        this.status = 'playing';
+    }
+    nextStage() {
+        this.stage += 1;
+        if (this.stage > this.bestStage) {
+            this.bestStage = this.stage;
+            this.storage.set('bestStage', this.bestStage);
+        }
+        this.stageStartScore = this.score;
+        this.clearBoard();
+        this.status = 'playing';
+    }
+    retryStage() {
+        this.stageStartScore = this.score;
+        this.clearBoard();
+        this.status = 'playing';
+    }
+    clearBoard() {
         this.balls = [];
         this.particles = [];
-        this.score = 0;
-        this.status = 'playing';
         this.cooldown = 0;
         this.dangerTimer = 0;
         this.shake = 0;
@@ -341,7 +382,7 @@ class GameState {
         return true;
     }
     update(dtSec) {
-        const events = { merges: [], scoreGained: 0, gameOver: false, shot: false };
+        const events = { merges: [], scoreGained: 0, gameOver: false, stageClear: false, shot: false };
         if (this.cooldown > 0)
             this.cooldown = Math.max(0, this.cooldown - dtSec);
         if (this.shake > 0)
@@ -360,6 +401,16 @@ class GameState {
             }
             this.shake = Math.min(1, 0.35 + merges.length * 0.15);
             events.merges = merges;
+        }
+        if (this.stageProgress >= this.target) {
+            this.status = 'stageClear';
+            events.stageClear = true;
+            if (this.score > this.best) {
+                this.best = this.score;
+                this.storage.set('best', this.best);
+            }
+            this.updateParticles(dtSec);
+            return events;
         }
         let violating = false;
         for (const b of this.balls) {
@@ -456,9 +507,19 @@ function toDesign(x, y) {
     const p = toDesign(cx, cy);
     dbgStart++;
     dbgLast = `s(${Math.round(cx)},${Math.round(cy)})>d(${Math.round(p.x)},${Math.round(p.y)})`;
-    if (state.status === 'ready' || state.status === 'over') {
+    if (state.status === 'ready') {
         if ((0, renderer_1.hitStartButton)(p.x, p.y))
             state.reset();
+        return;
+    }
+    if (state.status === 'stageClear') {
+        if ((0, renderer_1.hitStartButton)(p.x, p.y))
+            state.nextStage();
+        return;
+    }
+    if (state.status === 'over') {
+        if ((0, renderer_1.hitStartButton)(p.x, p.y))
+            state.retryStage();
         return;
     }
     dragging = true;
@@ -715,10 +776,10 @@ function drawHud(ctx, s) {
     ctx.textAlign = 'right';
     ctx.fillStyle = mute;
     ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText('最高', config_1.DESIGN_WIDTH - 24, 30);
+    ctx.fillText(`第 ${s.stage} 关`, config_1.DESIGN_WIDTH - 24, 30);
     ctx.fillStyle = ink;
-    ctx.font = 'bold 20px -apple-system, sans-serif';
-    ctx.fillText(String(s.best), config_1.DESIGN_WIDTH - 24, 68);
+    ctx.font = 'bold 17px -apple-system, sans-serif';
+    ctx.fillText(`${s.stageProgress}/${s.target}`, config_1.DESIGN_WIDTH - 24, 68);
 }
 function render(ctx, s) {
     ctx.save();
@@ -779,19 +840,24 @@ function render(ctx, s) {
     }
     drawHud(ctx, s);
     ctx.restore();
-    if (s.status === 'ready' || s.status === 'over') {
+    if (s.status === 'ready' || s.status === 'stageClear' || s.status === 'over') {
         ctx.save();
         ctx.fillStyle = 'rgba(255,247,242,0.9)';
         ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
         ctx.textAlign = 'center';
         ctx.fillStyle = '#5B4B48';
         ctx.font = 'bold 26px -apple-system, sans-serif';
-        ctx.fillText(s.status === 'ready' ? '合成解压球' : '这局结束啦', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 90);
+        const title = s.status === 'ready' ? '合成解压球' : s.status === 'stageClear' ? `第 ${s.stage} 关通过` : '没过关，再来';
+        ctx.fillText(title, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 90);
         ctx.font = '14px -apple-system, sans-serif';
         ctx.fillStyle = 'rgba(91,75,72,0.7)';
-        if (s.status === 'over') {
-            ctx.fillText(`本局得分 ${s.score}`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 48);
-            ctx.fillText(`最高纪录 ${s.best}`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 24);
+        if (s.status === 'stageClear') {
+            ctx.fillText(`本关 ${s.stageProgress} 分 · 目标 ${s.target}`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 48);
+            ctx.fillText(`累计 ${s.score} 分 · 最高关卡 第 ${s.bestStage} 关`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 24);
+        }
+        else if (s.status === 'over') {
+            ctx.fillText(`第 ${s.stage} 关没过去（${s.stageProgress}/${s.target}）`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 48);
+            ctx.fillText(`累计 ${s.score} 分 · 最高关卡 第 ${s.bestStage} 关`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 24);
         }
         else {
             ctx.fillText('点住左右拖动瞄准，松手落球', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 52);
@@ -807,7 +873,8 @@ function render(ctx, s) {
         ctx.fillStyle = '#fff';
         ctx.font = 'bold 17px -apple-system, sans-serif';
         ctx.textBaseline = 'middle';
-        ctx.fillText(s.status === 'ready' ? '开始' : '再来一局', config_1.DESIGN_WIDTH / 2, by + bh / 2 + 1);
+        const btnText = s.status === 'ready' ? '开始' : s.status === 'stageClear' ? '下一关' : '重试本关';
+        ctx.fillText(btnText, config_1.DESIGN_WIDTH / 2, by + bh / 2 + 1);
         ctx.restore();
     }
 }
