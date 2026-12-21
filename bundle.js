@@ -187,6 +187,20 @@ function collideGround(b, w) {
         b.vx *= w.rollFriction;
     }
 }
+const TOPPLE_CHANCE = 0.08;
+const TOPPLE_SPEED = 16;
+function applyToplle(upper, w) {
+    if (upper.asleep)
+        return;
+    if (upper.x - upper.r < 2 || upper.x + upper.r > w.width - 2)
+        return;
+    if (Math.abs(upper.vx) > 30)
+        return;
+    if (Math.random() > TOPPLE_CHANCE)
+        return;
+    upper.asleep = false;
+    upper.vx += (Math.random() < 0.5 ? -1 : 1) * TOPPLE_SPEED;
+}
 function applyContactFriction(a, b, w) {
     if (Math.abs(a.y - b.y) < (a.r + b.r) * 0.55)
         return;
@@ -255,6 +269,9 @@ function substep(balls, w, dt, radiusOf, maxLevel) {
                 b.vy += jImp * ny;
             }
             applyContactFriction(a, b, w);
+            if (Math.abs(ny) > 0.9 && Math.abs(vn) < 30) {
+                applyToplle(a.y < b.y ? a : b, w);
+            }
         }
     }
     if (toMerge.length > 0) {
@@ -267,7 +284,7 @@ function substep(balls, w, dt, radiusOf, maxLevel) {
             const level = a.level + 1;
             const r = radiusOf(level);
             const merged = createBall((a.x + b.x) / 2, (a.y + b.y) / 2, level, r);
-            merged.vx = (a.vx + b.vx) * 0.35;
+            merged.vx = (a.vx + b.vx) * 0.35 + (Math.random() * 2 - 1) * 22;
             merged.vy = (a.vy + b.vy) * 0.35 - 120;
             balls.push(merged);
             merges.push({ level, newLevel: level, x: merged.x, y: merged.y, score: level * 10 });
