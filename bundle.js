@@ -36,7 +36,7 @@
 __def("config.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.FEEDBACK = exports.RULES = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.FEEDBACK = exports.RULES = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
 exports.scoreOfLevel = scoreOfLevel;
 exports.DESIGN_WIDTH = 375;
 exports.DESIGN_HEIGHT = 667;
@@ -60,8 +60,12 @@ exports.PHYSICS = {
     sleepSpeed: 26,
     maxStepDistance: 6,
 };
+exports.LAYOUT = {
+    hudHeight: 92,
+    aimGap: 6,
+};
 exports.RULES = {
-    dangerLineY: 118,
+    dangerLineY: 132,
     dangerGraceSec: 1.6,
     dropCooldownSec: 0.42,
 };
@@ -318,6 +322,9 @@ class GameState {
         const r = radiusOf(this.nextLevel);
         this.aimX = Math.max(r, Math.min(W.width - r, x));
     }
+    get aimY() {
+        return config_1.RULES.dangerLineY + radiusOf(this.nextLevel) + config_1.LAYOUT.aimGap;
+    }
     get canShoot() {
         return this.status === 'playing' && this.cooldown <= 0;
     }
@@ -326,7 +333,7 @@ class GameState {
             return false;
         const level = this.nextLevel;
         const r = radiusOf(level);
-        const ball = (0, physics_1.createBall)(this.aimX, 48, level, r);
+        const ball = (0, physics_1.createBall)(this.aimX, this.aimY, level, r);
         ball.vy = 60;
         this.balls.push(ball);
         this.cooldown = config_1.RULES.dropCooldownSec;
@@ -675,6 +682,44 @@ function roundRect(ctx, x, y, w, h, r) {
     ctx.quadraticCurveTo(x, y, x + r, y);
     ctx.closePath();
 }
+function drawHud(ctx, s) {
+    const H = config_1.LAYOUT.hudHeight;
+    const bg = ctx.createLinearGradient(0, 0, 0, H + 12);
+    bg.addColorStop(0, 'rgba(255,247,242,1)');
+    bg.addColorStop(0.7, 'rgba(255,247,242,0.96)');
+    bg.addColorStop(1, 'rgba(255,247,242,0)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, H + 12);
+    ctx.strokeStyle = 'rgba(91,75,72,0.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, H + 0.5);
+    ctx.lineTo(config_1.DESIGN_WIDTH, H + 0.5);
+    ctx.stroke();
+    const ink = '#5B4B48';
+    const mute = 'rgba(91,75,72,0.55)';
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = mute;
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.fillText('分数', 24, 30);
+    ctx.fillStyle = ink;
+    ctx.font = 'bold 32px -apple-system, sans-serif';
+    ctx.fillText(String(s.score), 24, 70);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = mute;
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.fillText('下一个', config_1.DESIGN_WIDTH / 2, 30);
+    const nr = Math.min((0, state_1.radiusOf)(s.nextLevel), 18);
+    drawBall(ctx, config_1.DESIGN_WIDTH / 2, 56, nr, config_1.LEVELS[Math.min(s.nextLevel, config_1.MAX_LEVEL)].color, 1, 0);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = mute;
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.fillText('最高', config_1.DESIGN_WIDTH - 24, 30);
+    ctx.fillStyle = ink;
+    ctx.font = 'bold 20px -apple-system, sans-serif';
+    ctx.fillText(String(s.best), config_1.DESIGN_WIDTH - 24, 68);
+}
 function render(ctx, s) {
     ctx.save();
     if (s.shake > 0) {
@@ -720,7 +765,7 @@ function render(ctx, s) {
     }
     if (s.status === 'playing') {
         const r = (0, state_1.radiusOf)(s.nextLevel);
-        const y = 48;
+        const y = s.aimY;
         ctx.save();
         ctx.setLineDash([4, 8]);
         ctx.strokeStyle = 'rgba(0,0,0,0.08)';
@@ -730,16 +775,9 @@ function render(ctx, s) {
         ctx.lineTo(s.aimX, groundY);
         ctx.stroke();
         ctx.restore();
-        drawBall(ctx, s.aimX, y, r, config_1.LEVELS[Math.min(s.nextLevel, config_1.MAX_LEVEL)].color, s.canShoot ? 1 : 0.45);
+        drawBall(ctx, s.aimX, y, r, config_1.LEVELS[Math.min(s.nextLevel, config_1.MAX_LEVEL)].color, s.canShoot ? 1 : 0.45, 0);
     }
-    ctx.fillStyle = '#5B4B48';
-    ctx.font = 'bold 34px -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillText(String(s.score), config_1.DESIGN_WIDTH / 2, 20);
-    ctx.font = '12px -apple-system, sans-serif';
-    ctx.fillStyle = 'rgba(91,75,72,0.6)';
-    ctx.fillText(`最高 ${s.best}`, config_1.DESIGN_WIDTH / 2, 60 - 12);
+    drawHud(ctx, s);
     ctx.restore();
     if (s.status === 'ready' || s.status === 'over') {
         ctx.save();
