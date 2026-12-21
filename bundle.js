@@ -341,6 +341,7 @@ class GameState {
         this.dangerTimer = 0;
         this.overLine = '';
         this.shake = 0;
+        this.bestFlushed = 0;
         this.best = storage.get('best') || 0;
         this.bestStage = storage.get('bestStage') || 1;
     }
@@ -377,6 +378,15 @@ class GameState {
         this.overLine = '';
         this.clearBoard();
         this.status = 'playing';
+    }
+    checkBest() {
+        if (this.score <= this.best)
+            return;
+        this.best = this.score;
+        if (this.best - this.bestFlushed >= 50) {
+            this.bestFlushed = this.best;
+            this.storage.set('best', this.best);
+        }
     }
     clearBoard() {
         this.balls = [];
@@ -429,14 +439,12 @@ class GameState {
             }
             this.shake = Math.min(1, 0.35 + merges.length * 0.15);
             events.merges = merges;
+            this.checkBest();
         }
         if (this.stageProgress >= this.target) {
             this.status = 'stageClear';
             events.stageClear = true;
-            if (this.score > this.best) {
-                this.best = this.score;
-                this.storage.set('best', this.best);
-            }
+            this.checkBest();
             this.updateParticles(dtSec);
             return events;
         }
@@ -453,10 +461,7 @@ class GameState {
                 this.status = 'over';
                 this.overLine = (0, config_1.pickOverLine)();
                 events.gameOver = true;
-                if (this.score > this.best) {
-                    this.best = this.score;
-                    this.storage.set('best', this.best);
-                }
+                this.checkBest();
             }
         }
         else {
@@ -792,10 +797,13 @@ function drawHud(ctx, s) {
     ctx.textAlign = 'left';
     ctx.fillStyle = mute;
     ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText('分数', 24, 30);
+    ctx.fillText('分数', 24, 26);
     ctx.fillStyle = ink;
-    ctx.font = 'bold 32px -apple-system, sans-serif';
-    ctx.fillText(String(s.score), 24, 70);
+    ctx.font = 'bold 30px -apple-system, sans-serif';
+    ctx.fillText(String(s.score), 24, 56);
+    ctx.fillStyle = mute;
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.fillText(`最高 ${s.best}`, 24, 78);
     ctx.textAlign = 'center';
     ctx.fillStyle = mute;
     ctx.font = '11px -apple-system, sans-serif';
@@ -882,7 +890,7 @@ function render(ctx, s) {
         ctx.fillStyle = 'rgba(91,75,72,0.7)';
         if (s.status === 'stageClear') {
             ctx.fillText(`本关 ${s.stageProgress} 分 · 目标 ${s.target}`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 48);
-            ctx.fillText(`累计 ${s.score} 分 · 最高关卡 第 ${s.bestStage} 关`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 24);
+            ctx.fillText(`累计 ${s.score} 分 · 历史最高 ${s.best} 分`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 24);
         }
         else if (s.status === 'over') {
             ctx.fillStyle = '#5B4B48';
@@ -890,8 +898,9 @@ function render(ctx, s) {
             ctx.fillText(s.overLine || '再试一次吧', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 44);
             ctx.fillStyle = 'rgba(91,75,72,0.7)';
             ctx.font = '13px -apple-system, sans-serif';
-            ctx.fillText(`第 ${s.stage} 关没过去（${s.stageProgress}/${s.target}）`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 16);
-            ctx.fillText(`本次 ${s.score} 分 · 最高关卡 第 ${s.bestStage} 关`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 + 6);
+            ctx.fillText(`第 ${s.stage} 关没过去（${s.stageProgress}/${s.target}）`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 20);
+            ctx.fillText(`本次 ${s.score} 分 · 历史最高 ${s.best} 分`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2);
+            ctx.fillText(`最高关卡 第 ${s.bestStage} 关`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 + 20);
         }
         else {
             ctx.fillText('点住左右拖动瞄准，松手落球', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 52);
