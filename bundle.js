@@ -1,0 +1,694 @@
+(function(){
+  'use strict';
+  var __modules = {};
+  var __cache = {};
+  function __norm(p){
+    var out = [];
+    p.split('/').forEach(function(seg){
+      if (seg === '.' || seg === '') return;
+      if (seg === '..') out.pop();
+      else out.push(seg);
+    });
+    return out.join('/');
+  }
+  function __dir(p){ var i = p.lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i); }
+  function __def(id, fn){ __modules[id] = fn; }
+  function __requireFrom(fromDir){
+    return function(req){
+      if (req.charAt(0) !== '.') throw new Error('只支持相对路径引用: ' + req);
+      var target = __norm(fromDir ? fromDir + '/' + req : req);
+      if (!/\.js$/.test(target)) target += '.js';
+      if (__cache[target]) return __cache[target].exports;
+      var fn = __modules[target];
+      if (!fn) throw new Error('模块未找到: ' + target);
+      var mod = { exports: {} };
+      __cache[target] = mod;
+      fn(mod, mod.exports, __requireFrom(__dir(target)));
+      return mod.exports;
+    };
+  }
+  window.__loadGame = function(){
+    return __requireFrom('')('./main.js');
+  };
+  window.__def = __def;
+})();
+
+__def("config.js", function(module, exports, require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.RULES = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.scoreOfLevel = scoreOfLevel;
+exports.DESIGN_WIDTH = 375;
+exports.DESIGN_HEIGHT = 667;
+exports.LEVELS = [
+    { r: 0, color: '#FFFFFF', name: '空' },
+    { r: 14, color: '#FFB3C1', name: '樱桃' },
+    { r: 21, color: '#FFD6A5', name: '杏子' },
+    { r: 31, color: '#FFF3B0', name: '柠檬' },
+    { r: 45, color: '#B7E4C7', name: '青提' },
+    { r: 66, color: '#A0D2EB', name: '蓝莓' },
+    { r: 96, color: '#C7B9FF', name: '西瓜' },
+];
+exports.MAX_LEVEL = exports.LEVELS.length - 1;
+exports.SPAWN_LEVELS = [1, 1, 2];
+exports.PHYSICS = {
+    gravity: 2100,
+    restitution: 0.32,
+    airFriction: 0.999,
+    groundFriction: 0.94,
+    sleepSpeed: 26,
+    maxStepDistance: 6,
+};
+exports.RULES = {
+    dangerLineY: 118,
+    dangerGraceSec: 1.6,
+    dropCooldownSec: 0.42,
+};
+function scoreOfLevel(level) {
+    return level * 10;
+}
+
+});
+
+__def("core/physics.js", function(module, exports, require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.createBall = createBall;
+exports.resetIdCounter = resetIdCounter;
+exports.substep = substep;
+exports.stepWorld = stepWorld;
+let nextId = 1;
+function createBall(x, y, level, radius) {
+    return { id: nextId++, x, y, vx: 0, vy: 0, r: radius, level, asleep: false, landed: false };
+}
+function resetIdCounter() {
+    nextId = 1;
+}
+function clampToWalls(b, w) {
+    if (b.x - b.r < 0) {
+        b.x = b.r;
+        b.vx = Math.abs(b.vx) * w.restitution;
+    }
+    else if (b.x + b.r > w.width) {
+        b.x = w.width - b.r;
+        b.vx = -Math.abs(b.vx) * w.restitution;
+    }
+    if (b.y - b.r < 0) {
+        b.y = b.r;
+        if (b.vy < 0)
+            b.vy = 0;
+    }
+}
+function collideGround(b, w) {
+    if (b.y + b.r > w.groundY) {
+        b.y = w.groundY - b.r;
+        b.landed = true;
+        if (b.vy > 0) {
+            b.vy = -b.vy * w.restitution;
+            b.vx *= w.groundFriction;
+        }
+        if (Math.abs(b.vy) < w.sleepSpeed)
+            b.vy = 0;
+    }
+}
+function substep(balls, w, dt, radiusOf, maxLevel) {
+    const merges = [];
+    for (const b of balls) {
+        if (b.asleep)
+            continue;
+        b.vy += w.gravity * dt;
+        b.vx *= w.airFriction;
+        b.vy *= w.airFriction;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        const speed = Math.hypot(b.vx, b.vy);
+        const maxSpeed = w.maxStepDistance / dt;
+        if (speed > maxSpeed) {
+            const k = maxSpeed / speed;
+            b.vx *= k;
+            b.vy *= k;
+        }
+        clampToWalls(b, w);
+        collideGround(b, w);
+    }
+    const toMerge = [];
+    for (let i = 0; i < balls.length; i++) {
+        for (let j = i + 1; j < balls.length; j++) {
+            const a = balls[i];
+            const b = balls[j];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy);
+            const minDist = a.r + b.r;
+            if (dist >= minDist || dist === 0)
+                continue;
+            if (a.level === b.level && a.level < maxLevel) {
+                toMerge.push([a, b]);
+                continue;
+            }
+            const nx = dx / dist;
+            const ny = dy / dist;
+            const overlap = minDist - dist;
+            const push = Math.min(overlap / 2 + 0.01, 5);
+            a.x -= nx * push;
+            a.y -= ny * push;
+            b.x += nx * push;
+            b.y += ny * push;
+            a.asleep = false;
+            b.asleep = false;
+            a.landed = true;
+            b.landed = true;
+            const rvx = b.vx - a.vx;
+            const rvy = b.vy - a.vy;
+            const vn = rvx * nx + rvy * ny;
+            if (vn < 0) {
+                const jImp = (-(1 + w.restitution) * vn) / 2;
+                a.vx -= jImp * nx;
+                a.vy -= jImp * ny;
+                b.vx += jImp * nx;
+                b.vy += jImp * ny;
+            }
+        }
+    }
+    if (toMerge.length > 0) {
+        const dead = new Set();
+        for (const [a, b] of toMerge) {
+            if (dead.has(a.id) || dead.has(b.id))
+                continue;
+            dead.add(a.id);
+            dead.add(b.id);
+            const level = a.level + 1;
+            const r = radiusOf(level);
+            const merged = createBall((a.x + b.x) / 2, (a.y + b.y) / 2, level, r);
+            merged.vx = (a.vx + b.vx) * 0.35;
+            merged.vy = (a.vy + b.vy) * 0.35 - 120;
+            balls.push(merged);
+            merges.push({ level, newLevel: level, x: merged.x, y: merged.y, score: level * 10 });
+        }
+        for (let i = balls.length - 1; i >= 0; i--) {
+            if (dead.has(balls[i].id))
+                balls.splice(i, 1);
+        }
+    }
+    for (const b of balls) {
+        if (Math.abs(b.vx) < 2 && Math.abs(b.vy) < 2 && b.y + b.r > w.groundY - 2) {
+            b.asleep = true;
+            b.vx = 0;
+            b.vy = 0;
+        }
+    }
+    return merges;
+}
+function stepWorld(balls, w, dtSec, radiusOf, maxLevel, substeps = 4) {
+    const sub = dtSec / substeps;
+    const all = [];
+    for (let s = 0; s < substeps; s++) {
+        all.push(...substep(balls, w, sub, radiusOf, maxLevel));
+    }
+    return all;
+}
+
+});
+
+__def("core/state.js", function(module, exports, require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.GameState = exports.WORLD = void 0;
+exports.radiusOf = radiusOf;
+const config_1 = require("../config");
+const physics_1 = require("./physics");
+const W = {
+    width: config_1.DESIGN_WIDTH,
+    height: config_1.DESIGN_HEIGHT,
+    groundY: config_1.DESIGN_HEIGHT - 24,
+    gravity: config_1.PHYSICS.gravity,
+    restitution: config_1.PHYSICS.restitution,
+    airFriction: config_1.PHYSICS.airFriction,
+    groundFriction: config_1.PHYSICS.groundFriction,
+    sleepSpeed: config_1.PHYSICS.sleepSpeed,
+    maxStepDistance: config_1.PHYSICS.maxStepDistance,
+};
+exports.WORLD = W;
+function radiusOf(level) {
+    return config_1.LEVELS[Math.min(level, config_1.MAX_LEVEL)].r;
+}
+function randomSpawnLevel() {
+    return config_1.SPAWN_LEVELS[Math.floor(Math.random() * config_1.SPAWN_LEVELS.length)];
+}
+class GameState {
+    constructor(storage) {
+        this.storage = storage;
+        this.balls = [];
+        this.particles = [];
+        this.score = 0;
+        this.best = 0;
+        this.status = 'ready';
+        this.aimX = config_1.DESIGN_WIDTH / 2;
+        this.nextLevel = randomSpawnLevel();
+        this.cooldown = 0;
+        this.dangerTimer = 0;
+        this.shake = 0;
+        this.best = storage.get('best') || 0;
+    }
+    reset() {
+        this.balls = [];
+        this.particles = [];
+        this.score = 0;
+        this.status = 'playing';
+        this.cooldown = 0;
+        this.dangerTimer = 0;
+        this.shake = 0;
+        this.aimX = config_1.DESIGN_WIDTH / 2;
+        this.nextLevel = randomSpawnLevel();
+    }
+    setAim(x) {
+        const r = radiusOf(this.nextLevel);
+        this.aimX = Math.max(r, Math.min(W.width - r, x));
+    }
+    get canShoot() {
+        return this.status === 'playing' && this.cooldown <= 0;
+    }
+    shoot() {
+        if (!this.canShoot)
+            return false;
+        const level = this.nextLevel;
+        const r = radiusOf(level);
+        const ball = (0, physics_1.createBall)(this.aimX, 48, level, r);
+        ball.vy = 60;
+        this.balls.push(ball);
+        this.cooldown = config_1.RULES.dropCooldownSec;
+        this.nextLevel = randomSpawnLevel();
+        return true;
+    }
+    update(dtSec) {
+        const events = { merges: [], scoreGained: 0, gameOver: false, shot: false };
+        if (this.cooldown > 0)
+            this.cooldown = Math.max(0, this.cooldown - dtSec);
+        if (this.shake > 0)
+            this.shake = Math.max(0, this.shake - dtSec * 3);
+        if (this.status !== 'playing') {
+            this.updateParticles(dtSec);
+            return events;
+        }
+        const merges = (0, physics_1.stepWorld)(this.balls, W, dtSec, radiusOf, config_1.MAX_LEVEL);
+        if (merges.length > 0) {
+            for (const m of merges) {
+                const gained = (0, config_1.scoreOfLevel)(m.level);
+                this.score += gained;
+                events.scoreGained += gained;
+                this.spawnBurst(m.x, m.y, config_1.LEVELS[Math.min(m.level, config_1.MAX_LEVEL)].color, m.level);
+            }
+            this.shake = Math.min(1, 0.35 + merges.length * 0.15);
+            events.merges = merges;
+        }
+        let violating = false;
+        for (const b of this.balls) {
+            if (b.landed && b.y - b.r < config_1.RULES.dangerLineY) {
+                violating = true;
+                break;
+            }
+        }
+        if (violating) {
+            this.dangerTimer += dtSec;
+            if (this.dangerTimer >= config_1.RULES.dangerGraceSec) {
+                this.status = 'over';
+                events.gameOver = true;
+                if (this.score > this.best) {
+                    this.best = this.score;
+                    this.storage.set('best', this.best);
+                }
+            }
+        }
+        else {
+            this.dangerTimer = 0;
+        }
+        this.updateParticles(dtSec);
+        return events;
+    }
+    updateParticles(dt) {
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.life -= dt;
+            if (p.life <= 0) {
+                this.particles.splice(i, 1);
+                continue;
+            }
+            p.vy += 900 * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vx *= 0.98;
+        }
+    }
+    spawnBurst(x, y, color, level) {
+        const count = Math.min(10 + level * 4, 26);
+        for (let i = 0; i < count; i++) {
+            const a = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+            const sp = 90 + Math.random() * 170;
+            this.particles.push({
+                x,
+                y,
+                vx: Math.cos(a) * sp,
+                vy: Math.sin(a) * sp - 60,
+                life: 0.45 + Math.random() * 0.35,
+                maxLife: 0.8,
+                r: 2 + Math.random() * 3,
+                color,
+            });
+        }
+    }
+}
+exports.GameState = GameState;
+
+});
+
+__def("main.js", function(module, exports, require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const config_1 = require("./config");
+const state_1 = require("./core/state");
+const renderer_1 = require("./render/renderer");
+const adapter_1 = require("./platform/adapter");
+const info = (0, adapter_1.getWindowInfo)();
+const canvas = (0, adapter_1.createCanvas)();
+const ctx = canvas.getContext('2d');
+canvas.width = Math.round(info.windowWidth * info.pixelRatio);
+canvas.height = Math.round(info.windowHeight * info.pixelRatio);
+const scale = info.windowWidth / config_1.DESIGN_WIDTH;
+const storage = { get: adapter_1.storageGet, set: adapter_1.storageSet };
+const state = new state_1.GameState(storage);
+let dragging = false;
+let lastTs = 0;
+function toDesign(x, y) {
+    return { x: x / scale, y: y / scale };
+}
+(0, adapter_1.enableShareMenu)('我合成了 8 级南瓜，来试试你能合到几级？');
+(0, adapter_1.onTouchStart)((cx, cy) => {
+    const p = toDesign(cx, cy);
+    if (state.status === 'ready' || state.status === 'over') {
+        if ((0, renderer_1.hitStartButton)(p.x, p.y))
+            state.reset();
+        return;
+    }
+    dragging = true;
+    state.setAim(p.x);
+});
+(0, adapter_1.onTouchMove)((cx, cy) => {
+    if (!dragging)
+        return;
+    state.setAim(toDesign(cx, cy).x);
+});
+(0, adapter_1.onTouchEnd)(() => {
+    if (!dragging)
+        return;
+    dragging = false;
+    if (state.shoot())
+        (0, adapter_1.vibrate)();
+});
+(0, adapter_1.onShow)(() => {
+    lastTs = 0;
+});
+const raf = typeof canvas.requestAnimationFrame === 'function'
+    ? (cb) => canvas.requestAnimationFrame(cb)
+    : (cb) => {
+        setTimeout(() => cb(Date.now()), 16);
+    };
+function loop(ts) {
+    const dt = lastTs === 0 ? 0.016 : Math.min((ts - lastTs) / 1000, 0.05);
+    lastTs = ts;
+    const ev = state.update(dt);
+    if (ev.merges.length > 0)
+        (0, adapter_1.vibrate)();
+    if (ev.gameOver) {
+        (0, adapter_1.share)({ title: `我拿了 ${state.score} 分，最高 ${state.best}，来挑战我` });
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const k = scale * info.pixelRatio;
+    const drawH = canvas.height / k;
+    const offsetY = drawH > config_1.DESIGN_HEIGHT ? (drawH - config_1.DESIGN_HEIGHT) / 2 : 0;
+    ctx.setTransform(k, 0, 0, k, 0, offsetY * k);
+    (0, renderer_1.render)(ctx, state);
+    raf(loop);
+}
+raf(loop);
+
+});
+
+__def("platform/adapter.js", function(module, exports, require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.getWindowInfo = getWindowInfo;
+exports.createCanvas = createCanvas;
+exports.onTouchStart = onTouchStart;
+exports.onTouchMove = onTouchMove;
+exports.onTouchEnd = onTouchEnd;
+exports.onShow = onShow;
+exports.vibrate = vibrate;
+exports.storageGet = storageGet;
+exports.storageSet = storageSet;
+exports.share = share;
+exports.enableShareMenu = enableShareMenu;
+exports.showRewardedAd = showRewardedAd;
+function getWindowInfo() {
+    if (typeof wx !== 'undefined' && wx.getWindowInfo) {
+        const info = wx.getWindowInfo();
+        return {
+            windowWidth: info.windowWidth,
+            windowHeight: info.windowHeight,
+            pixelRatio: info.pixelRatio || 1,
+            safeTop: info.safeArea ? info.safeArea.top : 20,
+        };
+    }
+    return { windowWidth: 375, windowHeight: 667, pixelRatio: 2, safeTop: 20 };
+}
+function createCanvas() {
+    return wx.createCanvas();
+}
+function onTouchStart(cb) {
+    wx.onTouchStart((e) => {
+        const t = e.touches[0];
+        if (t)
+            cb(t.clientX, t.clientY);
+    });
+}
+function onTouchMove(cb) {
+    wx.onTouchMove((e) => {
+        const t = e.touches[0];
+        if (t)
+            cb(t.clientX, t.clientY);
+    });
+}
+function onTouchEnd(cb) {
+    wx.onTouchEnd((e) => {
+        const t = (e.changedTouches && e.changedTouches[0]) || null;
+        cb(t ? t.clientX : 0, t ? t.clientY : 0);
+    });
+}
+function onShow(cb) {
+    if (typeof wx !== 'undefined' && wx.onShow)
+        wx.onShow(cb);
+}
+function vibrate() {
+    if (typeof wx !== 'undefined' && wx.vibrateShort) {
+        try {
+            wx.vibrateShort({ type: 'light' });
+        }
+        catch (_a) {
+        }
+    }
+}
+function storageGet(key) {
+    if (typeof wx === 'undefined' || !wx.getStorageSync)
+        return 0;
+    const v = wx.getStorageSync(key);
+    return typeof v === 'number' ? v : 0;
+}
+function storageSet(key, value) {
+    if (typeof wx === 'undefined' || !wx.setStorageSync)
+        return;
+    wx.setStorageSync(key, value);
+}
+function share(opts) {
+    if (typeof wx === 'undefined' || !wx.shareAppMessage)
+        return;
+    wx.shareAppMessage({ title: opts.title, imageUrl: opts.imageUrl });
+}
+function enableShareMenu(title) {
+    if (typeof wx === 'undefined')
+        return;
+    if (wx.showShareMenu)
+        wx.showShareMenu({ withShareTicket: true });
+    if (wx.onShareAppMessage)
+        wx.onShareAppMessage(() => ({ title }));
+}
+function showRewardedAd(adUnitId) {
+    return new Promise((resolve) => {
+        if (typeof wx === 'undefined' || !wx.createRewardedVideoAd || !adUnitId) {
+            resolve(false);
+            return;
+        }
+        const ad = wx.createRewardedVideoAd({ adUnitId });
+        const onClose = (res) => {
+            ad.offClose(onClose);
+            resolve(!!(res && res.isEnded));
+        };
+        ad.onClose(onClose);
+        ad.show().catch(() => {
+            ad.load()
+                .then(() => ad.show())
+                .catch(() => resolve(false));
+        });
+    });
+}
+
+});
+
+__def("render/renderer.js", function(module, exports, require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.render = render;
+exports.hitStartButton = hitStartButton;
+const config_1 = require("../config");
+const state_1 = require("../core/state");
+function drawBall(ctx, x, y, r, color, alpha = 1) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.35, color);
+    g.addColorStop(1, color);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x - r * 0.32, y - r * 0.36, r * 0.18, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fill();
+    ctx.restore();
+}
+function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+}
+function render(ctx, s) {
+    ctx.save();
+    if (s.shake > 0) {
+        const k = s.shake * 3;
+        ctx.translate((Math.random() - 0.5) * k, (Math.random() - 0.5) * k);
+    }
+    const bg = ctx.createLinearGradient(0, 0, 0, config_1.DESIGN_HEIGHT);
+    bg.addColorStop(0, '#FFF7F2');
+    bg.addColorStop(1, '#FFE8E0');
+    ctx.fillStyle = bg;
+    ctx.fillRect(-10, -10, config_1.DESIGN_WIDTH + 20, config_1.DESIGN_HEIGHT + 20);
+    const groundY = config_1.DESIGN_HEIGHT - 24;
+    ctx.strokeStyle = 'rgba(180,140,130,0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    ctx.lineTo(config_1.DESIGN_WIDTH, groundY);
+    ctx.stroke();
+    const dangerY = config_1.RULES.dangerLineY;
+    const dangerAlpha = s.dangerTimer > 0 ? 0.55 : 0.22;
+    ctx.save();
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = `rgba(239,68,68,${dangerAlpha})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, dangerY);
+    ctx.lineTo(config_1.DESIGN_WIDTH, dangerY);
+    ctx.stroke();
+    ctx.restore();
+    for (const b of s.balls) {
+        const spec = config_1.LEVELS[Math.min(b.level, config_1.MAX_LEVEL)];
+        drawBall(ctx, b.x, b.y, b.r, spec.color);
+    }
+    for (const p of s.particles) {
+        const a = Math.max(0, p.life / p.maxLife);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * a + 0.5, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.restore();
+    }
+    if (s.status === 'playing') {
+        const r = (0, state_1.radiusOf)(s.nextLevel);
+        const y = 48;
+        ctx.save();
+        ctx.setLineDash([4, 8]);
+        ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(s.aimX, y + r);
+        ctx.lineTo(s.aimX, groundY);
+        ctx.stroke();
+        ctx.restore();
+        drawBall(ctx, s.aimX, y, r, config_1.LEVELS[Math.min(s.nextLevel, config_1.MAX_LEVEL)].color, s.canShoot ? 1 : 0.45);
+    }
+    ctx.fillStyle = '#5B4B48';
+    ctx.font = 'bold 34px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(String(s.score), config_1.DESIGN_WIDTH / 2, 20);
+    ctx.font = '12px -apple-system, sans-serif';
+    ctx.fillStyle = 'rgba(91,75,72,0.6)';
+    ctx.fillText(`最高 ${s.best}`, config_1.DESIGN_WIDTH / 2, 60 - 12);
+    ctx.restore();
+    if (s.status === 'ready' || s.status === 'over') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(255,247,242,0.9)';
+        ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#5B4B48';
+        ctx.font = 'bold 26px -apple-system, sans-serif';
+        ctx.fillText(s.status === 'ready' ? '合成解压球' : '这局结束啦', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 90);
+        ctx.font = '14px -apple-system, sans-serif';
+        ctx.fillStyle = 'rgba(91,75,72,0.7)';
+        if (s.status === 'over') {
+            ctx.fillText(`本局得分 ${s.score}`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 48);
+            ctx.fillText(`最高纪录 ${s.best}`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 24);
+        }
+        else {
+            ctx.fillText('点住左右拖动瞄准，松手落球', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 52);
+            ctx.fillText('两个相同的球撞在一起就会升级', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 26);
+        }
+        const bw = 168;
+        const bh = 50;
+        const bx = (config_1.DESIGN_WIDTH - bw) / 2;
+        const by = config_1.DESIGN_HEIGHT / 2 + 30;
+        roundRect(ctx, bx, by, bw, bh, 25);
+        ctx.fillStyle = '#FB923C';
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 17px -apple-system, sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(s.status === 'ready' ? '开始' : '再来一局', config_1.DESIGN_WIDTH / 2, by + bh / 2 + 1);
+        ctx.restore();
+    }
+}
+function hitStartButton(x, y) {
+    const bw = 168;
+    const bh = 50;
+    const bx = (config_1.DESIGN_WIDTH - bw) / 2;
+    const by = config_1.DESIGN_HEIGHT / 2 + 30;
+    return x >= bx && x <= bx + bw && y >= by && y <= by + bh;
+}
+
+});
+
+window.__loadGame();

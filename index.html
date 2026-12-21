@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>合成解压球 · 预览</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #2b2622;
+    display: flex; align-items: center; justify-content: center;
+    font-family: -apple-system, "PingFang SC", sans-serif;
+    overflow: hidden;
+  }
+  #stage {
+    position: relative;
+    width: 375px; height: 667px;
+    border-radius: 26px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,.55);
+    background: #FFF7F2;
+  }
+  #cv { width: 375px; height: 667px; display: block; touch-action: none; }
+  #tip {
+    position: absolute; left: 0; right: 0; bottom: -34px;
+    text-align: center; color: rgba(255,255,255,.45); font-size: 12px;
+  }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="tip">按住左右拖动瞄准，松手落球</div>
+  </div>
+
+<script>
+/**
+ * 微信小游戏 API 的浏览器垫片。
+ * 目标：让 src/ 里同一份代码不改编就能在 Chrome 里跑起来看效果。
+ */
+(function () {
+  const canvas = document.getElementById('cv');
+  const DESIGN_W = 375, DESIGN_H = 667, DPR = 2;
+
+  // 把浏览器指针坐标换算成「画布内、设计分辨率」坐标，
+  // 再包成微信的 TouchEvent 结构交给 adapter（它内部读 e.touches[0].clientX）
+  function toTouch(e) {
+    const r = canvas.getBoundingClientRect();
+    const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+    return {
+      clientX: ((t.clientX - r.left) * DESIGN_W) / r.width,
+      clientY: ((t.clientY - r.top) * DESIGN_H) / r.height,
+      identifier: 0,
+    };
+  }
+  const startEvt = (e) => ({ touches: [toTouch(e)], changedTouches: [toTouch(e)] });
+  const moveEvt = (e) => ({ touches: [toTouch(e)], changedTouches: [toTouch(e)] });
+  const endEvt = (e) => ({ touches: [], changedTouches: [toTouch(e)] });
+
+  const noop = () => {};
+
+  window.wx = {
+    getWindowInfo: () => ({
+      windowWidth: DESIGN_W,
+      windowHeight: DESIGN_H,
+      pixelRatio: DPR,
+      safeArea: { top: 20 },
+    }),
+    createCanvas: () => canvas,
+
+    onTouchStart(cb) {
+      canvas.addEventListener('mousedown', (e) => { e.preventDefault(); cb(startEvt(e)); });
+      canvas.addEventListener('touchstart', (e) => { e.preventDefault(); cb(startEvt(e)); }, { passive: false });
+    },
+    onTouchMove(cb) {
+      canvas.addEventListener('mousemove', (e) => { if (e.buttons === 0) return; cb(moveEvt(e)); });
+      canvas.addEventListener('touchmove', (e) => { e.preventDefault(); cb(moveEvt(e)); }, { passive: false });
+    },
+    onTouchEnd(cb) {
+      canvas.addEventListener('mouseup', (e) => cb(endEvt(e)));
+      canvas.addEventListener('touchend', (e) => { e.preventDefault(); cb(endEvt(e)); }, { passive: false });
+    },
+
+    vibrateShort: noop,
+    showShareMenu: noop,
+    onShareAppMessage: noop,
+    shareAppMessage: (o) => console.log('[分享]', o && o.title),
+    onShow: noop,
+    createRewardedVideoAd: null,
+
+    getStorageSync: (k) => {
+      const v = localStorage.getItem('mr:' + k);
+      return v === null ? '' : JSON.parse(v);
+    },
+    setStorageSync: (k, v) => localStorage.setItem('mr:' + k, JSON.stringify(v)),
+  };
+})();
+</script>
+<script src="bundle.js"></script>
+<script>
+  window.addEventListener('error', (e) => {
+    document.getElementById('tip').textContent = '报错：' + e.message;
+    document.getElementById('tip').style.color = '#ff8a8a';
+  });
+
+  // ?demo=1 —— 自动开局并连续落球，仅用于无头截图，不参与游戏逻辑
+  if (location.search.indexOf('demo') >= 0) {
+    const cv = document.getElementById('cv');
+    // 设计坐标 (375x667) → 页面坐标
+    const at = (dx, dy) => {
+      const r = cv.getBoundingClientRect();
+      return {
+        x: r.left + (dx * r.width) / 375,
+        y: r.top + (dy * r.height) / 667,
+      };
+    };
+    const fire = (type, dx, dy, buttons) => {
+      const p = at(dx, dy);
+      cv.dispatchEvent(new MouseEvent(type, {
+        clientX: p.x, clientY: p.y, buttons: buttons || 0, bubbles: true, cancelable: true,
+      }));
+    };
+    setTimeout(() => {
+      // 开始按钮：x 103.5~271.5, y 363.5~413.5，取中心
+      fire('mousedown', 187, 388, 1);
+      fire('mouseup', 187, 388, 0);
+      let n = 0;
+      const drop = () => {
+        if (n++ > 13) { document.title = 'demo-done'; return; }
+        const dx = 55 + ((n * 89) % 265);
+        fire('mousedown', dx, 320, 1);
+        fire('mousemove', dx, 320, 1);
+        fire('mouseup', dx, 320, 0);
+        setTimeout(drop, 700);
+      };
+      setTimeout(drop, 500);
+    }, 500);
+  }
+</script>
+</body>
+</html>
