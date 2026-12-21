@@ -36,7 +36,7 @@
 __def("config.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.RULES = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.FEEDBACK = exports.RULES = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
 exports.scoreOfLevel = scoreOfLevel;
 exports.DESIGN_WIDTH = 375;
 exports.DESIGN_HEIGHT = 667;
@@ -56,6 +56,7 @@ exports.PHYSICS = {
     restitution: 0.32,
     airFriction: 0.999,
     groundFriction: 0.94,
+    rollFriction: 0.997,
     sleepSpeed: 26,
     maxStepDistance: 6,
 };
@@ -64,8 +65,33 @@ exports.RULES = {
     dangerGraceSec: 1.6,
     dropCooldownSec: 0.42,
 };
+exports.FEEDBACK = {
+    vibrate: false,
+};
 function scoreOfLevel(level) {
     return level * 10;
+}
+
+});
+
+__def("core/layout.js", function(module, exports, require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.computeViewport = computeViewport;
+exports.screenToDesign = screenToDesign;
+exports.designToScreen = designToScreen;
+function computeViewport(windowWidth, windowHeight, pixelRatio, designWidth, designHeight) {
+    const scale = windowWidth / designWidth;
+    const drawK = scale * pixelRatio;
+    const drawH = windowHeight / scale;
+    const offsetY = drawH > designHeight ? (drawH - designHeight) / 2 : 0;
+    return { scale, drawK, drawH, offsetY };
+}
+function screenToDesign(x, y, vp) {
+    return { x: x / vp.scale, y: y / vp.scale - vp.offsetY };
+}
+function designToScreen(x, y, vp) {
+    return { x: x * vp.scale, y: (y + vp.offsetY) * vp.scale };
 }
 
 });
@@ -79,7 +105,19 @@ exports.substep = substep;
 exports.stepWorld = stepWorld;
 let nextId = 1;
 function createBall(x, y, level, radius) {
-    return { id: nextId++, x, y, vx: 0, vy: 0, r: radius, level, asleep: false, landed: false };
+    return {
+        id: nextId++,
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        r: radius,
+        level,
+        asleep: false,
+        landed: false,
+        angle: 0,
+        omega: 0,
+    };
 }
 function resetIdCounter() {
     nextId = 1;
@@ -109,7 +147,18 @@ function collideGround(b, w) {
         }
         if (Math.abs(b.vy) < w.sleepSpeed)
             b.vy = 0;
+        b.omega = b.vx / b.r;
+        b.vx *= w.rollFriction;
     }
+}
+function applyContactFriction(a, b, w) {
+    if (Math.abs(a.y - b.y) < (a.r + b.r) * 0.55)
+        return;
+    const damp = 1 - (1 - w.rollFriction) * 0.6;
+    a.omega = a.vx / a.r;
+    b.omega = b.vx / b.r;
+    a.vx *= damp;
+    b.vx *= damp;
 }
 function substep(balls, w, dt, radiusOf, maxLevel) {
     const merges = [];
@@ -121,6 +170,7 @@ function substep(balls, w, dt, radiusOf, maxLevel) {
         b.vy *= w.airFriction;
         b.x += b.vx * dt;
         b.y += b.vy * dt;
+        b.angle += b.omega * dt;
         const speed = Math.hypot(b.vx, b.vy);
         const maxSpeed = w.maxStepDistance / dt;
         if (speed > maxSpeed) {
@@ -168,6 +218,7 @@ function substep(balls, w, dt, radiusOf, maxLevel) {
                 b.vx += jImp * nx;
                 b.vy += jImp * ny;
             }
+            applyContactFriction(a, b, w);
         }
     }
     if (toMerge.length > 0) {
@@ -195,6 +246,7 @@ function substep(balls, w, dt, radiusOf, maxLevel) {
             b.asleep = true;
             b.vx = 0;
             b.vy = 0;
+            b.omega = 0;
         }
     }
     return merges;
@@ -225,6 +277,7 @@ const W = {
     restitution: config_1.PHYSICS.restitution,
     airFriction: config_1.PHYSICS.airFriction,
     groundFriction: config_1.PHYSICS.groundFriction,
+    rollFriction: config_1.PHYSICS.rollFriction,
     sleepSpeed: config_1.PHYSICS.sleepSpeed,
     maxStepDistance: config_1.PHYSICS.maxStepDistance,
 };
@@ -365,6 +418,7 @@ __def("main.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 const config_1 = require("./config");
+const layout_1 = require("./core/layout");
 const state_1 = require("./core/state");
 const renderer_1 = require("./render/renderer");
 const adapter_1 = require("./platform/adapter");
@@ -373,17 +427,28 @@ const canvas = (0, adapter_1.createCanvas)();
 const ctx = canvas.getContext('2d');
 canvas.width = Math.round(info.windowWidth * info.pixelRatio);
 canvas.height = Math.round(info.windowHeight * info.pixelRatio);
-const scale = info.windowWidth / config_1.DESIGN_WIDTH;
+const vp = (0, layout_1.computeViewport)(info.windowWidth, info.windowHeight, info.pixelRatio, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+const scale = vp.scale;
+const drawK = vp.drawK;
+const drawH = vp.drawH;
+const offsetY = vp.offsetY;
 const storage = { get: adapter_1.storageGet, set: adapter_1.storageSet };
 const state = new state_1.GameState(storage);
 let dragging = false;
 let lastTs = 0;
+const DEBUG_TOUCH = false;
+let dbgStart = 0;
+let dbgMove = 0;
+let dbgEnd = 0;
+let dbgLast = '-';
 function toDesign(x, y) {
-    return { x: x / scale, y: y / scale };
+    return (0, layout_1.screenToDesign)(x, y, vp);
 }
 (0, adapter_1.enableShareMenu)('我合成了 8 级南瓜，来试试你能合到几级？');
 (0, adapter_1.onTouchStart)((cx, cy) => {
     const p = toDesign(cx, cy);
+    dbgStart++;
+    dbgLast = `s(${Math.round(cx)},${Math.round(cy)})>d(${Math.round(p.x)},${Math.round(p.y)})`;
     if (state.status === 'ready' || state.status === 'over') {
         if ((0, renderer_1.hitStartButton)(p.x, p.y))
             state.reset();
@@ -393,15 +458,19 @@ function toDesign(x, y) {
     state.setAim(p.x);
 });
 (0, adapter_1.onTouchMove)((cx, cy) => {
+    const p = toDesign(cx, cy);
+    dbgMove++;
+    dbgLast = `m(${Math.round(cx)},${Math.round(cy)})>d(${Math.round(p.x)},${Math.round(p.y)})`;
     if (!dragging)
         return;
-    state.setAim(toDesign(cx, cy).x);
+    state.setAim(p.x);
 });
 (0, adapter_1.onTouchEnd)(() => {
+    dbgEnd++;
     if (!dragging)
         return;
     dragging = false;
-    if (state.shoot())
+    if (state.shoot() && config_1.FEEDBACK.vibrate)
         (0, adapter_1.vibrate)();
 });
 (0, adapter_1.onShow)(() => {
@@ -416,18 +485,30 @@ function loop(ts) {
     const dt = lastTs === 0 ? 0.016 : Math.min((ts - lastTs) / 1000, 0.05);
     lastTs = ts;
     const ev = state.update(dt);
-    if (ev.merges.length > 0)
+    if (ev.merges.length > 0 && config_1.FEEDBACK.vibrate)
         (0, adapter_1.vibrate)();
     if (ev.gameOver) {
         (0, adapter_1.share)({ title: `我拿了 ${state.score} 分，最高 ${state.best}，来挑战我` });
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const k = scale * info.pixelRatio;
-    const drawH = canvas.height / k;
-    const offsetY = drawH > config_1.DESIGN_HEIGHT ? (drawH - config_1.DESIGN_HEIGHT) / 2 : 0;
-    ctx.setTransform(k, 0, 0, k, 0, offsetY * k);
+    ctx.setTransform(drawK, 0, 0, drawK, 0, offsetY * drawK);
     (0, renderer_1.render)(ctx, state);
+    if (DEBUG_TOUCH) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = 'rgba(0,0,0,0.72)';
+        ctx.fillRect(0, 0, canvas.width, 84 * info.pixelRatio);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `${12 * info.pixelRatio}px sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        const lines = [
+            `win ${Math.round(info.windowWidth)}x${Math.round(info.windowHeight)} dpr${info.pixelRatio} canvas ${canvas.width}x${canvas.height}`,
+            `drawW ${Math.round(drawH)} offsetY ${offsetY.toFixed(1)} scale ${scale.toFixed(3)} ${state.status}`,
+            `tap ${dbgStart} move ${dbgMove} end ${dbgEnd} last ${dbgLast}`,
+        ];
+        lines.forEach((t, i) => ctx.fillText(t, 8 * info.pixelRatio, (10 + i * 20) * info.pixelRatio));
+    }
     raf(loop);
 }
 raf(loop);
@@ -466,14 +547,14 @@ function createCanvas() {
 }
 function onTouchStart(cb) {
     wx.onTouchStart((e) => {
-        const t = e.touches[0];
+        const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
         if (t)
             cb(t.clientX, t.clientY);
     });
 }
 function onTouchMove(cb) {
     wx.onTouchMove((e) => {
-        const t = e.touches[0];
+        const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
         if (t)
             cb(t.clientX, t.clientY);
     });
@@ -550,7 +631,7 @@ exports.render = render;
 exports.hitStartButton = hitStartButton;
 const config_1 = require("../config");
 const state_1 = require("../core/state");
-function drawBall(ctx, x, y, r, color, alpha = 1) {
+function drawBall(ctx, x, y, r, color, alpha = 1, angle = 0) {
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.beginPath();
@@ -568,6 +649,17 @@ function drawBall(ctx, x, y, r, color, alpha = 1) {
     ctx.arc(x - r * 0.32, y - r * 0.36, r * 0.18, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
     ctx.fill();
+    if (r > 12) {
+        ctx.strokeStyle = 'rgba(0,0,0,0.10)';
+        ctx.lineWidth = Math.max(1.2, r * 0.08);
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 2; k++) {
+            const base = angle + k * Math.PI;
+            ctx.beginPath();
+            ctx.arc(x, y, r * 0.62, base, base + 0.9);
+            ctx.stroke();
+        }
+    }
     ctx.restore();
 }
 function roundRect(ctx, x, y, w, h, r) {
@@ -614,7 +706,7 @@ function render(ctx, s) {
     ctx.restore();
     for (const b of s.balls) {
         const spec = config_1.LEVELS[Math.min(b.level, config_1.MAX_LEVEL)];
-        drawBall(ctx, b.x, b.y, b.r, spec.color);
+        drawBall(ctx, b.x, b.y, b.r, spec.color, 1, b.angle);
     }
     for (const p of s.particles) {
         const a = Math.max(0, p.life / p.maxLife);
