@@ -83,6 +83,20 @@ exports.OVER_LINES = [
     '嗯，在你这个水平很不错了',
     '你知道，我原先很看好你的',
     '我曾经对你充满期待',
+    '就这？我还以为你要发力了',
+    '我数了下，你一共失误了 1 次，就是刚才那次',
+    '别急，慢慢来，反正也过不了',
+    '你上一把也是这么想的吧',
+    '很好，你成功证明了这游戏确实有点难',
+    '手抖是正常的，一直抖就不太正常了',
+    '要不要先喝口水，冷静一下',
+    '你的球很有想法，只是不听你的',
+    '我建议把这局存下来，当反面教材',
+    '已经很接近了，接近第 1 关',
+    '这次失败得很有个人风格',
+    '你要不要考虑换个更适合你的游戏',
+    '看得出来你很想赢，可惜看不太出来',
+    '没关系，反正也没人在看',
 ];
 function pickOverLine() {
     return exports.OVER_LINES[Math.floor(Math.random() * exports.OVER_LINES.length)];
@@ -356,8 +370,11 @@ class GameState {
         this.clearBoard();
         this.status = 'playing';
     }
-    retryStage() {
-        this.stageStartScore = this.score;
+    restart() {
+        this.stage = 1;
+        this.score = 0;
+        this.stageStartScore = 0;
+        this.overLine = '';
         this.clearBoard();
         this.status = 'playing';
     }
@@ -531,7 +548,7 @@ function toDesign(x, y) {
     }
     if (state.status === 'over') {
         if ((0, renderer_1.hitStartButton)(p.x, p.y))
-            state.retryStage();
+            state.restart();
         return;
     }
     dragging = true;
@@ -874,13 +891,13 @@ function render(ctx, s) {
             ctx.fillStyle = 'rgba(91,75,72,0.7)';
             ctx.font = '13px -apple-system, sans-serif';
             ctx.fillText(`第 ${s.stage} 关没过去（${s.stageProgress}/${s.target}）`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 16);
-            ctx.fillText(`累计 ${s.score} 分 · 最高关卡 第 ${s.bestStage} 关`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 + 6);
+            ctx.fillText(`本次 ${s.score} 分 · 最高关卡 第 ${s.bestStage} 关`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 + 6);
         }
         else {
             ctx.fillText('点住左右拖动瞄准，松手落球', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 52);
             ctx.fillText('两个相同的球撞在一起就会升级', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 26);
         }
-        const bw = 168;
+        const bw = s.status === 'over' ? 214 : 168;
         const bh = 50;
         const bx = (config_1.DESIGN_WIDTH - bw) / 2;
         const by = config_1.DESIGN_HEIGHT / 2 + 30;
@@ -890,7 +907,7 @@ function render(ctx, s) {
         ctx.fillStyle = '#fff';
         ctx.font = 'bold 17px -apple-system, sans-serif';
         ctx.textBaseline = 'middle';
-        const btnText = s.status === 'ready' ? '开始' : s.status === 'stageClear' ? '下一关' : '重试本关';
+        const btnText = s.status === 'ready' ? '开始' : s.status === 'stageClear' ? '下一关' : '从第 1 关重新开始';
         ctx.fillText(btnText, config_1.DESIGN_WIDTH / 2, by + bh / 2 + 1);
         ctx.restore();
     }
