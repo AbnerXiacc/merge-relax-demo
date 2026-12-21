@@ -19,7 +19,11 @@
     overflow: hidden;
     box-shadow: 0 20px 60px rgba(0,0,0,.55);
     background: #FFF7F2;
+    transform-origin: center center;
   }
+  /* 手机小屏时整体等比缩小，保证画面完整不裁切 */
+  body.compact #stage { border-radius: 0; box-shadow: none; }
+  body.compact #tip { display: none; }
   #cv { width: 375px; height: 667px; display: block; touch-action: none; }
   #tip {
     position: absolute; left: 0; right: 0; bottom: -34px;
@@ -97,6 +101,22 @@
 })();
 </script>
 <script src="bundle.js"></script>
+<script>
+  // 等比缩放到当前视口，手机小屏也能完整看到整个画面
+  (function fitStage() {
+    const stage = document.getElementById('stage');
+    function apply() {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const s = Math.min(vw / 395, vh / 690, 1); // 留一点边距
+      stage.style.transform = 'scale(' + s + ')';
+      document.body.classList.toggle('compact', s < 1);
+    }
+    apply();
+    window.addEventListener('resize', apply);
+    window.addEventListener('orientationchange', apply);
+  })();
+</script>
 <script>
   window.addEventListener('error', (e) => {
     document.getElementById('tip').textContent = '报错：' + e.message;
