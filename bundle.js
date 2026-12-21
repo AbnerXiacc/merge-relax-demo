@@ -36,8 +36,9 @@
 __def("config.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.FEEDBACK = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.FEEDBACK = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
 exports.stageTarget = stageTarget;
+exports.pickOverLine = pickOverLine;
 exports.scoreOfLevel = scoreOfLevel;
 exports.DESIGN_WIDTH = 375;
 exports.DESIGN_HEIGHT = 667;
@@ -77,6 +78,15 @@ exports.RULES = {
     dangerGraceSec: 1.6,
     dropCooldownSec: 0.42,
 };
+exports.OVER_LINES = [
+    '小菜鸡，你败了',
+    '嗯，在你这个水平很不错了',
+    '你知道，我原先很看好你的',
+    '我曾经对你充满期待',
+];
+function pickOverLine() {
+    return exports.OVER_LINES[Math.floor(Math.random() * exports.OVER_LINES.length)];
+}
 exports.FEEDBACK = {
     vibrate: false,
 };
@@ -315,6 +325,7 @@ class GameState {
         this.nextLevel = randomSpawnLevel();
         this.cooldown = 0;
         this.dangerTimer = 0;
+        this.overLine = '';
         this.shake = 0;
         this.best = storage.get('best') || 0;
         this.bestStage = storage.get('bestStage') || 1;
@@ -423,6 +434,7 @@ class GameState {
             this.dangerTimer += dtSec;
             if (this.dangerTimer >= config_1.RULES.dangerGraceSec) {
                 this.status = 'over';
+                this.overLine = (0, config_1.pickOverLine)();
                 events.gameOver = true;
                 if (this.score > this.best) {
                     this.best = this.score;
@@ -856,8 +868,13 @@ function render(ctx, s) {
             ctx.fillText(`累计 ${s.score} 分 · 最高关卡 第 ${s.bestStage} 关`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 24);
         }
         else if (s.status === 'over') {
-            ctx.fillText(`第 ${s.stage} 关没过去（${s.stageProgress}/${s.target}）`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 48);
-            ctx.fillText(`累计 ${s.score} 分 · 最高关卡 第 ${s.bestStage} 关`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 24);
+            ctx.fillStyle = '#5B4B48';
+            ctx.font = 'bold 19px -apple-system, sans-serif';
+            ctx.fillText(s.overLine || '再试一次吧', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 44);
+            ctx.fillStyle = 'rgba(91,75,72,0.7)';
+            ctx.font = '13px -apple-system, sans-serif';
+            ctx.fillText(`第 ${s.stage} 关没过去（${s.stageProgress}/${s.target}）`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 16);
+            ctx.fillText(`累计 ${s.score} 分 · 最高关卡 第 ${s.bestStage} 关`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 + 6);
         }
         else {
             ctx.fillText('点住左右拖动瞄准，松手落球', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 52);
