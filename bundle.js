@@ -1662,7 +1662,7 @@ function showRewardedAd(adUnitId) {
 __def("render/renderer.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TALENT_PANEL = exports.ITEM_BAR = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = void 0;
+exports.TALENT_PANEL = exports.STAGE_BAR = exports.ITEM_BAR = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = void 0;
 exports.hitCatChip = hitCatChip;
 exports.render = render;
 exports.hitReadyCatHouse = hitReadyCatHouse;
@@ -2302,9 +2302,11 @@ exports.ITEM_BAR = {
     x: 344,
     r: 22,
     ys: [248, 306, 364],
-    actX: 344,
-    actR: 18,
-    actYs: [424, 472],
+};
+exports.STAGE_BAR = {
+    x: 32,
+    r: 16,
+    ys: [268, 316],
 };
 function drawItemIcon(ctx, kind, cx, cy, color) {
     ctx.save();
@@ -2393,24 +2395,24 @@ function drawItemBar(ctx, s) {
         ctx.restore();
     }
     const acts = [
-        { kind: 'restart', y: B.actYs[0], label: '重开' },
-        { kind: 'home', y: B.actYs[1], label: '主页' },
+        { kind: 'restart', y: exports.STAGE_BAR.ys[0], label: '重开本关' },
+        { kind: 'home', y: exports.STAGE_BAR.ys[1], label: '返回主页' },
     ];
     for (const a of acts) {
         ctx.save();
         ctx.beginPath();
-        ctx.arc(B.actX, a.y, B.actR, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,250,246,0.82)';
+        ctx.arc(exports.STAGE_BAR.x, a.y, exports.STAGE_BAR.r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,250,246,0.86)';
         ctx.fill();
         ctx.lineWidth = 1.2;
         ctx.strokeStyle = 'rgba(91,75,72,0.16)';
         ctx.stroke();
-        drawItemIcon(ctx, a.kind, B.actX, a.y, 'rgba(91,75,72,0.55)');
-        ctx.textAlign = 'right';
+        drawItemIcon(ctx, a.kind, exports.STAGE_BAR.x, a.y, 'rgba(91,75,72,0.55)');
+        ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = 'rgba(91,75,72,0.45)';
+        ctx.fillStyle = 'rgba(91,75,72,0.42)';
         ctx.font = '10px -apple-system, sans-serif';
-        ctx.fillText(a.label, B.actX - B.actR - 6, a.y + 1);
+        ctx.fillText(a.label, exports.STAGE_BAR.x + exports.STAGE_BAR.r + 6, a.y + 1);
         ctx.restore();
     }
 }
@@ -2423,10 +2425,10 @@ function hitItemButton(x, y) {
     return -1;
 }
 function hitBarRestart(x, y) {
-    return Math.hypot(x - exports.ITEM_BAR.actX, y - exports.ITEM_BAR.actYs[0]) <= exports.ITEM_BAR.actR + 4;
+    return Math.hypot(x - exports.STAGE_BAR.x, y - exports.STAGE_BAR.ys[0]) <= exports.STAGE_BAR.r + 6;
 }
 function hitBarHome(x, y) {
-    return Math.hypot(x - exports.ITEM_BAR.actX, y - exports.ITEM_BAR.actYs[1]) <= exports.ITEM_BAR.actR + 4;
+    return Math.hypot(x - exports.STAGE_BAR.x, y - exports.STAGE_BAR.ys[1]) <= exports.STAGE_BAR.r + 6;
 }
 exports.TALENT_PANEL = { w: 330, h: 470, top: 90, cardW: 146, cardH: 76, colX: [26, 183], rowY: [58, 142, 226, 310], closeY: 486, closeH: 34 };
 function drawTalentPanel(ctx, s) {
