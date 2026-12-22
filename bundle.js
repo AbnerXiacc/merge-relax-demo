@@ -511,6 +511,10 @@ function radiusOf(level) {
 function randomSpawnLevel() {
     return config_1.SPAWN_LEVELS[Math.floor(Math.random() * config_1.SPAWN_LEVELS.length)];
 }
+function dayKey() {
+    const d = new Date();
+    return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+}
 class GameState {
     get previewCount() {
         return Math.min(config_1.PREVIEW.max, config_1.PREVIEW.base + (this.hasTalent('ragdoll') ? 1 : 0));
@@ -529,6 +533,8 @@ class GameState {
         this.best = 0;
         this.stage = 1;
         this.bestStage = 1;
+        this.todayBest = 0;
+        this.todayKey = 0;
         this.stageStartScore = 0;
         this.status = 'ready';
         this.aimX = config_1.DESIGN_WIDTH / 2;
@@ -572,6 +578,14 @@ class GameState {
         this.undoSnapshot = null;
         this.best = storage.get('best') || 0;
         this.bestStage = storage.get('bestStage') || 1;
+        this.todayKey = dayKey();
+        if (storage.get('dayKey') === this.todayKey) {
+            this.todayBest = storage.get('dayBest') || 0;
+        }
+        else {
+            storage.set('dayKey', this.todayKey);
+            storage.set('dayBest', 0);
+        }
         for (let i = 0; i < this.catCounts.length; i++) {
             this.catCounts[i] = Math.min(config_1.CAT_CAP_PER_KIND, storage.get(`cat${i}`) || 0);
         }
@@ -705,6 +719,17 @@ class GameState {
         this.status = 'playing';
     }
     checkBest() {
+        const key = dayKey();
+        if (key !== this.todayKey) {
+            this.todayKey = key;
+            this.todayBest = 0;
+            this.storage.set('dayKey', key);
+            this.storage.set('dayBest', 0);
+        }
+        if (this.score > this.todayBest) {
+            this.todayBest = this.score;
+            this.storage.set('dayBest', this.todayBest);
+        }
         if (this.score <= this.best)
             return;
         this.best = this.score;
@@ -2062,7 +2087,7 @@ function render(ctx, s) {
     if (s.talentOpen)
         drawTalentPanel(ctx, s);
 }
-exports.READY_TALENT = { x: (config_1.DESIGN_WIDTH - 252) / 2, y: 432, w: 252, h: 58 };
+exports.READY_TALENT = { x: (config_1.DESIGN_WIDTH - 252) / 2, y: 420, w: 252, h: 58 };
 function hitReadyTalents(x, y) {
     const T = exports.READY_TALENT;
     return x >= T.x && x <= T.x + T.w && y >= T.y && y <= T.y + T.h;
@@ -2071,10 +2096,11 @@ function hitReadyCatHouse(x, y) {
     return hitCatChip(x, y);
 }
 exports.HOME = {
-    rowY: 246,
-    titleY: 344,
-    bestY: 386,
-    start: { x: (config_1.DESIGN_WIDTH - 214) / 2, y: 512, w: 214, h: 54 },
+    rowY: 236,
+    titleY: 332,
+    bestY: 372,
+    start: { x: (config_1.DESIGN_WIDTH - 214) / 2, y: 500, w: 214, h: 54 },
+    card: { x: (config_1.DESIGN_WIDTH - 268) / 2, y: 592, w: 268, h: 52 },
 };
 exports.HOME_DECO = (() => {
     const rs = [15, 20, 27, 36, 47];
@@ -2146,11 +2172,45 @@ function drawHome(ctx, s) {
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = 'rgba(91,75,72,0.42)';
     ctx.font = '11.5px -apple-system, sans-serif';
-    ctx.fillText('点住左右拖动瞄准，松手落球', config_1.DESIGN_WIDTH / 2, S.y + S.h + 28);
+    ctx.fillText('点住左右拖动瞄准，松手落球', config_1.DESIGN_WIDTH / 2, S.y + S.h + 20);
     if (s.inviteBest > 0) {
         ctx.fillStyle = 'rgba(251,146,60,0.9)';
         ctx.font = 'bold 12px -apple-system, sans-serif';
         ctx.fillText(`朋友最高 ${s.inviteBest} 分，超过他`, config_1.DESIGN_WIDTH / 2, S.y + S.h + 48);
+    }
+    const C = exports.HOME.card;
+    roundRect(ctx, C.x, C.y, C.w, C.h, 16);
+    ctx.fillStyle = 'rgba(91,75,72,0.045)';
+    ctx.fill();
+    const midX = C.x + C.w / 2;
+    ctx.strokeStyle = 'rgba(91,75,72,0.08)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(midX, C.y + 12);
+    ctx.lineTo(midX, C.y + C.h - 12);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(91,75,72,0.5)';
+    ctx.font = '10px -apple-system, sans-serif';
+    ctx.fillText('今日最佳', C.x + C.w / 4, C.y + 18);
+    ctx.fillStyle = s.todayBest > 0 ? '#4A3B38' : 'rgba(91,75,72,0.38)';
+    ctx.font = 'bold 17px -apple-system, sans-serif';
+    ctx.fillText(s.todayBest > 0 ? String(s.todayBest) : '—', C.x + C.w / 4, C.y + 40);
+    const rx = C.x + C.w * 0.75;
+    ctx.fillStyle = 'rgba(91,75,72,0.5)';
+    ctx.font = '10px -apple-system, sans-serif';
+    ctx.fillText(`猫舍 ${s.cats}/${s.catCap}`, rx, C.y + 18);
+    const barW = 74;
+    const barX = rx - barW / 2;
+    const barY = C.y + 28;
+    roundRect(ctx, barX, barY, barW, 6, 3);
+    ctx.fillStyle = 'rgba(91,75,72,0.12)';
+    ctx.fill();
+    const ratio = Math.min(1, s.catCap > 0 ? s.cats / s.catCap : 0);
+    if (ratio > 0) {
+        roundRect(ctx, barX, barY, Math.max(4, barW * ratio), 6, 3);
+        ctx.fillStyle = '#FB923C';
+        ctx.fill();
     }
     ctx.restore();
 }
