@@ -525,6 +525,9 @@ class GameState {
     get previewLevels() {
         return this.queue.slice(0, this.previewCount);
     }
+    ballImage(level) {
+        return this.ballImages[Math.max(0, Math.min(7, level))] || undefined;
+    }
     constructor(storage) {
         this.storage = storage;
         this.balls = [];
@@ -563,6 +566,7 @@ class GameState {
         this.catHousePage = 0;
         this.userCatImage = null;
         this.catImages = [];
+        this.ballImages = [];
         this.catFlash = 0;
         this.shake = 0;
         this.mode = 'merge';
@@ -1277,12 +1281,19 @@ if (savedCat) {
             state.userCatImage = img;
     });
 }
-const ART_CAT_COUNT = 21;
+const ART_CAT_COUNT = 30;
 for (let i = 0; i < ART_CAT_COUNT; i++) {
     const idx = i;
     (0, adapter_1.loadImage)(`assets/art/cat/${idx < 10 ? '0' : ''}${idx}.png`).then((img) => {
         if (img)
             state.catImages[idx] = img;
+    });
+}
+for (let lv = 1; lv <= 7; lv++) {
+    const idx = lv;
+    (0, adapter_1.loadImage)(`assets/art/ball/${idx}.png`).then((img) => {
+        if (img)
+            state.ballImages[idx] = img;
     });
 }
 const AD_UNIT_ITEM = '';
@@ -1658,7 +1669,7 @@ function pickCatPhoto() {
 function loadImage(src) {
     return new Promise((resolve) => {
         try {
-            const img = wx.createImage();
+            const img = typeof wx !== 'undefined' && wx.createImage ? wx.createImage() : new globalThis.Image();
             img.onload = () => resolve(img);
             img.onerror = () => resolve(null);
             img.src = src;
@@ -1714,9 +1725,14 @@ exports.hitTalentCard = hitTalentCard;
 exports.hitTalentClose = hitTalentClose;
 const config_1 = require("../config");
 const state_1 = require("../core/state");
-function drawBall(ctx, x, y, r, color, alpha = 1, angle = 0) {
+function drawBall(ctx, x, y, r, color, alpha = 1, angle = 0, art) {
     ctx.save();
     ctx.globalAlpha = alpha;
+    if (art) {
+        ctx.drawImage(art, x - r, y - r, r * 2, r * 2);
+        ctx.restore();
+        return;
+    }
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
@@ -1797,7 +1813,7 @@ function drawHud(ctx, s) {
     for (let i = 0; i < preview.length; i++) {
         const rv = (0, state_1.radiusOf)(preview[i]);
         const shown = 8 + ((rv - 16) / (148 - 16)) * 10;
-        drawBall(ctx, startX + i * gapX, 58, shown, config_1.LEVELS[Math.min(preview[i], config_1.MAX_LEVEL)].color, i === 0 ? 1 : 0.75, 0);
+        drawBall(ctx, startX + i * gapX, 58, shown, config_1.LEVELS[Math.min(preview[i], config_1.MAX_LEVEL)].color, i === 0 ? 1 : 0.75, 0, s.ballImage(preview[i]));
     }
     drawCatHouseEntry(ctx, s);
     ctx.textAlign = 'right';
@@ -1974,7 +1990,7 @@ function render(ctx, s) {
     }
     for (const b of s.balls) {
         const spec = config_1.LEVELS[Math.min(b.level, config_1.MAX_LEVEL)];
-        drawBall(ctx, b.x, b.y, b.r, spec.color, 1, b.angle);
+        drawBall(ctx, b.x, b.y, b.r, spec.color, 1, b.angle, s.ballImage(b.level));
     }
     if (s.mode === 'clear' && s.chain.length > 0) {
         const sel = new Set(s.chain);
@@ -2019,7 +2035,7 @@ function render(ctx, s) {
         ctx.lineTo(s.aimX, groundY);
         ctx.stroke();
         ctx.restore();
-        drawBall(ctx, s.aimX, y, r, config_1.LEVELS[Math.min(s.nextLevel, config_1.MAX_LEVEL)].color, s.canShoot ? 1 : 0.45, 0);
+        drawBall(ctx, s.aimX, y, r, config_1.LEVELS[Math.min(s.nextLevel, config_1.MAX_LEVEL)].color, s.canShoot ? 1 : 0.45, 0, s.ballImage(s.nextLevel));
     }
     if (s.status !== 'ready')
         drawHud(ctx, s);
@@ -2136,7 +2152,7 @@ function drawHome(ctx, s) {
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, 420);
     for (const d of exports.HOME_DECO) {
-        drawBall(ctx, d.x, exports.HOME.rowY - d.r, d.r, config_1.LEVELS[d.lv].color, 1, 0);
+        drawBall(ctx, d.x, exports.HOME.rowY - d.r, d.r, config_1.LEVELS[d.lv].color, 1, 0, s.ballImage(d.lv));
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
