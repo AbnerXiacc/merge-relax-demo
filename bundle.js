@@ -1329,18 +1329,13 @@ function changeCatPhoto() {
             return;
         }
     }
-    if (state.cats > 0 && (0, renderer_1.hitCatChip)(p.x, p.y)) {
+    if ((0, renderer_1.hitCatChip)(p.x, p.y)) {
         state.catHouseOpen = true;
         return;
     }
     if (state.status === 'ready') {
         if ((0, renderer_1.hitStartButton)(p.x, p.y)) {
             state.reset();
-            return;
-        }
-        if ((0, renderer_1.hitReadyCatHouse)(p.x, p.y)) {
-            state.catHousePage = 0;
-            state.catHouseOpen = true;
             return;
         }
         if ((0, renderer_1.hitReadyTalents)(p.x, p.y)) {
@@ -1662,9 +1657,10 @@ function showRewardedAd(adUnitId) {
 __def("render/renderer.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TALENT_PANEL = exports.STAGE_BAR = exports.ITEM_BAR = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = void 0;
+exports.TALENT_PANEL = exports.STAGE_BAR = exports.ITEM_BAR = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = exports.READY_TALENT = exports.CAT_HOUSE_ENTRY = void 0;
 exports.hitCatChip = hitCatChip;
 exports.render = render;
+exports.hitReadyTalents = hitReadyTalents;
 exports.hitReadyCatHouse = hitReadyCatHouse;
 exports.hitCatHouseClose = hitCatHouseClose;
 exports.hitCatHouseUpload = hitCatHouseUpload;
@@ -1674,7 +1670,6 @@ exports.hitBarRestart = hitBarRestart;
 exports.hitBarHome = hitBarHome;
 exports.hitTalentCard = hitTalentCard;
 exports.hitTalentClose = hitTalentClose;
-exports.hitReadyTalents = hitReadyTalents;
 const config_1 = require("../config");
 const state_1 = require("../core/state");
 function drawBall(ctx, x, y, r, color, alpha = 1, angle = 0) {
@@ -1764,22 +1759,14 @@ function drawHud(ctx, s) {
         const shown = 8 + ((rv - 16) / (148 - 16)) * 10;
         drawBall(ctx, startX + i * gapX, 58, shown, config_1.LEVELS[Math.min(preview[i], config_1.MAX_LEVEL)].color, i === 0 ? 1 : 0.75, 0);
     }
+    drawCatHouseEntry(ctx, s);
     ctx.textAlign = 'right';
     ctx.fillStyle = mute;
     ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText(`第 ${s.stage} 关`, config_1.DESIGN_WIDTH - 24, 26);
+    ctx.fillText(`第 ${s.stage} 关`, config_1.DESIGN_WIDTH - 24, 54);
     ctx.fillStyle = ink;
     ctx.font = 'bold 17px -apple-system, sans-serif';
-    ctx.fillText(`${s.stageProgress}/${s.target}`, config_1.DESIGN_WIDTH - 24, 54);
-    if (s.cats > 0) {
-        const cx = config_1.DESIGN_WIDTH - 34;
-        const cy = 78;
-        drawCatChip(ctx, cx, cy, 10, s);
-        ctx.textAlign = 'right';
-        ctx.fillStyle = mute;
-        ctx.font = 'bold 12px -apple-system, sans-serif';
-        ctx.fillText(`${s.cats}/${s.catCap}`, cx - 15, cy + 4);
-    }
+    ctx.fillText(`${s.stageProgress}/${s.target}`, config_1.DESIGN_WIDTH - 24, 78);
 }
 function drawClearHud(ctx, s) {
     const H = config_1.LAYOUT.hudHeight;
@@ -1807,7 +1794,7 @@ function drawClearHud(ctx, s) {
     ctx.fillText(String(s.score), 24, 56);
     ctx.fillStyle = mute;
     ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText(`第 ${s.stage} 关 · 消消`, 24, 78);
+    ctx.fillText(`第 ${s.stage} 关 · 消消 · 剩 ${s.clearRemaining} 颗`, 24, 78);
     const t = Math.ceil(s.clearTimeLeft);
     const urgent = s.clearTimeLeft <= 10;
     ctx.textAlign = 'center';
@@ -1828,28 +1815,36 @@ function drawClearHud(ctx, s) {
         ctx.fillStyle = urgent ? '#EF4444' : '#FB923C';
         ctx.fill();
     }
+    drawCatHouseEntry(ctx, s);
     ctx.textAlign = 'right';
     ctx.fillStyle = mute;
     ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText('目标', config_1.DESIGN_WIDTH - 24, 26);
+    ctx.fillText('目标', config_1.DESIGN_WIDTH - 24, 50);
     ctx.fillStyle = s.clearScore >= s.clearTarget ? '#16A34A' : ink;
     ctx.font = 'bold 17px -apple-system, sans-serif';
-    ctx.fillText(`${s.clearScore}/${s.clearTarget}`, config_1.DESIGN_WIDTH - 24, 54);
-    ctx.fillStyle = mute;
-    ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText(`剩 ${s.clearRemaining} 颗`, config_1.DESIGN_WIDTH - 24, 72);
-    if (s.cats > 0) {
-        const cx = config_1.DESIGN_WIDTH - 34;
-        const cy = 78;
-        drawCatChip(ctx, cx, cy, 10, s);
-        ctx.textAlign = 'right';
-        ctx.fillStyle = mute;
-        ctx.font = 'bold 12px -apple-system, sans-serif';
-        ctx.fillText(`${s.cats}/${s.catCap}`, cx - 15, cy + 4);
-    }
+    ctx.fillText(`${s.clearScore}/${s.clearTarget}`, config_1.DESIGN_WIDTH - 24, 74);
+}
+exports.CAT_HOUSE_ENTRY = { w: 96, h: 26, x: config_1.DESIGN_WIDTH - 22 - 96, y: 8, iconR: 9 };
+function drawCatHouseEntry(ctx, s) {
+    const E = exports.CAT_HOUSE_ENTRY;
+    ctx.save();
+    roundRect(ctx, E.x, E.y, E.w, E.h, E.h / 2);
+    ctx.fillStyle = 'rgba(91,75,72,0.07)';
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(91,75,72,0.10)';
+    ctx.stroke();
+    drawCatChip(ctx, E.x + 15, E.y + E.h / 2, E.iconR, s);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(91,75,72,0.72)';
+    ctx.font = 'bold 11px -apple-system, sans-serif';
+    ctx.fillText(`猫舍 ${s.cats}/${s.catCap}`, E.x + 27, E.y + E.h / 2 + 1);
+    ctx.restore();
 }
 function hitCatChip(x, y) {
-    return x >= config_1.DESIGN_WIDTH - 96 && x <= config_1.DESIGN_WIDTH && y >= 60 && y <= config_1.LAYOUT.hudHeight;
+    const E = exports.CAT_HOUSE_ENTRY;
+    return x >= E.x - 6 && x <= E.x + E.w + 6 && y >= E.y - 8 && y <= E.y + E.h + 8;
 }
 function drawCatChip(ctx, cx, cy, r, s) {
     ctx.save();
@@ -1993,6 +1988,7 @@ function render(ctx, s) {
         ctx.textAlign = 'center';
         ctx.fillStyle = '#5B4B48';
         ctx.font = 'bold 26px -apple-system, sans-serif';
+        const isReady = s.status === 'ready';
         const title = s.status === 'ready'
             ? '合成大肥猫'
             : s.status === 'stageClear'
@@ -2000,7 +1996,7 @@ function render(ctx, s) {
                     ? '猫爪消消 · 完成'
                     : `第 ${s.stage} 关通过`
                 : '没过关，再来';
-        ctx.fillText(title, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 90);
+        ctx.fillText(title, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 + (isReady ? -118 : -90));
         ctx.font = '14px -apple-system, sans-serif';
         ctx.fillStyle = 'rgba(91,75,72,0.7)';
         if (s.status === 'stageClear' && s.mode === 'clear') {
@@ -2028,13 +2024,8 @@ function render(ctx, s) {
             ctx.fillText(`最高关卡 第 ${s.bestStage} 关`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 + 20);
         }
         else {
-            ctx.fillText('点住左右拖动瞄准，松手落球', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 52);
-            ctx.fillText('两个相同的球撞在一起就会升级', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 26);
-            if (s.inviteBest > 0) {
-                ctx.fillStyle = '#FB923C';
-                ctx.font = 'bold 13px -apple-system, sans-serif';
-                ctx.fillText(`朋友最高 ${s.inviteBest} 分，超过他`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 2);
-            }
+            ctx.fillText('点住左右拖动瞄准，松手落球', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 92);
+            ctx.fillText('两个相同的球撞在一起就会升级', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 70);
         }
         const bw = s.status === 'over' ? 214 : 168;
         const bh = 50;
@@ -2046,35 +2037,34 @@ function render(ctx, s) {
         ctx.fillStyle = '#fff';
         ctx.font = 'bold 17px -apple-system, sans-serif';
         ctx.textBaseline = 'middle';
-        const btnText = s.status === 'ready' ? '开始' : s.status === 'stageClear' ? '下一关' : '从第 1 关重新开始';
+        const btnText = s.status === 'ready' ? '② 开始' : s.status === 'stageClear' ? '下一关' : '从第 1 关重新开始';
         ctx.fillText(btnText, config_1.DESIGN_WIDTH / 2, by + bh / 2 + 1);
         if (s.status === 'ready') {
-            const cy = config_1.DESIGN_HEIGHT / 2 + 92;
-            const cw = 168;
-            const ch = 44;
-            roundRect(ctx, (config_1.DESIGN_WIDTH - cw) / 2, cy, cw, ch, 22);
-            ctx.fillStyle = 'rgba(91,75,72,0.09)';
+            const T = exports.READY_TALENT;
+            roundRect(ctx, T.x, T.y, T.w, T.h, 20);
+            ctx.fillStyle = 'rgba(251,146,60,0.10)';
             ctx.fill();
-            ctx.fillStyle = '#5B4B48';
-            ctx.font = 'bold 15px -apple-system, sans-serif';
-            ctx.fillText(`我的猫舍 ${s.cats}/${s.catCap}`, config_1.DESIGN_WIDTH / 2, cy + ch / 2 + 1);
-            const ty = config_1.DESIGN_HEIGHT / 2 + 146;
-            roundRect(ctx, (config_1.DESIGN_WIDTH - 168) / 2, ty, 168, 44, 22);
-            ctx.fillStyle = 'rgba(91,75,72,0.09)';
-            ctx.fill();
-            ctx.fillStyle = '#5B4B48';
-            ctx.font = 'bold 15px -apple-system, sans-serif';
+            ctx.lineWidth = 1.2;
+            ctx.strokeStyle = 'rgba(251,146,60,0.45)';
+            ctx.stroke();
+            ctx.fillStyle = '#C2410C';
+            ctx.font = 'bold 14px -apple-system, sans-serif';
             const un = s.unlockedTalents.length;
-            ctx.fillText(`天赋 ${s.roster.length}/${config_1.TALENT_SLOTS} · 解锁 ${un}/8`, config_1.DESIGN_WIDTH / 2, ty + 22 + 1);
-            if (s.roster.length > 0) {
-                const names = s.roster
+            ctx.fillText(`① 选天赋  ${s.roster.length}/${config_1.TALENT_SLOTS} · 已解锁 ${un}/8`, config_1.DESIGN_WIDTH / 2, T.y + 22);
+            ctx.fillStyle = 'rgba(91,75,72,0.6)';
+            ctx.font = '10.5px -apple-system, sans-serif';
+            const sub = s.roster.length > 0
+                ? s.roster
                     .map((id) => config_1.TALENT_GROUPS.find((g) => g.id === id))
                     .filter((g) => !!g)
                     .map((g) => `${g.short}：${g.desc}`)
-                    .join('   ·   ');
-                ctx.fillStyle = 'rgba(91,75,72,0.55)';
-                ctx.font = '11px -apple-system, sans-serif';
-                ctx.fillText(names, config_1.DESIGN_WIDTH / 2, ty + 66);
+                    .join('  ·  ')
+                : '还没上阵天赋，点这里挑两组';
+            ctx.fillText(sub, config_1.DESIGN_WIDTH / 2, T.y + 42);
+            if (s.inviteBest > 0) {
+                ctx.fillStyle = '#FB923C';
+                ctx.font = 'bold 12px -apple-system, sans-serif';
+                ctx.fillText(`朋友最高 ${s.inviteBest} 分，超过他`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 + 96);
             }
         }
         else if (s.roster.length > 0) {
@@ -2089,16 +2079,23 @@ function render(ctx, s) {
         }
         ctx.restore();
     }
+    if (s.status === 'ready') {
+        ctx.save();
+        drawCatHouseEntry(ctx, s);
+        ctx.restore();
+    }
     if (s.catHouseOpen)
         drawCatHouse(ctx, s);
     if (s.talentOpen)
         drawTalentPanel(ctx, s);
 }
+exports.READY_TALENT = { x: (config_1.DESIGN_WIDTH - 252) / 2, y: config_1.DESIGN_HEIGHT / 2 - 54, w: 252, h: 58 };
+function hitReadyTalents(x, y) {
+    const T = exports.READY_TALENT;
+    return x >= T.x && x <= T.x + T.w && y >= T.y && y <= T.y + T.h;
+}
 function hitReadyCatHouse(x, y) {
-    const cw = 168;
-    const ch = 44;
-    const cy = config_1.DESIGN_HEIGHT / 2 + 92;
-    return x >= (config_1.DESIGN_WIDTH - cw) / 2 && x <= (config_1.DESIGN_WIDTH + cw) / 2 && y >= cy && y <= cy + ch;
+    return hitCatChip(x, y);
 }
 exports.CAT_HOUSE_LAYOUT = {
     cols: 5,
@@ -2500,10 +2497,6 @@ function hitTalentClose(x, y) {
     const P = exports.TALENT_PANEL;
     const ox = (config_1.DESIGN_WIDTH - P.w) / 2;
     return x >= ox + 16 && x <= ox + P.w - 16 && y >= P.closeY && y <= P.closeY + P.closeH;
-}
-function hitReadyTalents(x, y) {
-    const ty = config_1.DESIGN_HEIGHT / 2 + 146;
-    return x >= (config_1.DESIGN_WIDTH - 168) / 2 && x <= (config_1.DESIGN_WIDTH + 168) / 2 && y >= ty && y <= ty + 44;
 }
 
 });
