@@ -36,7 +36,7 @@
 __def("config.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SHARE_TITLES = exports.FEEDBACK = exports.CAT_REWARD_KEY = exports.CAT_COLORS = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.SHARE_TITLES = exports.FEEDBACK = exports.CAT_TOTAL_CAP = exports.CAT_CAP_PER_KIND = exports.CAT_COLORS = exports.CAT_KINDS = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
 exports.stageTarget = stageTarget;
 exports.pickOverLine = pickOverLine;
 exports.shareTitle = shareTitle;
@@ -105,15 +105,18 @@ exports.OVER_LINES = [
 function pickOverLine() {
     return exports.OVER_LINES[Math.floor(Math.random() * exports.OVER_LINES.length)];
 }
-exports.CAT_COLORS = [
-    { body: '#FFE0C8', ear: '#FFC6A5' },
-    { body: '#F8DCE6', ear: '#EFA6BE' },
-    { body: '#FFEFC2', ear: '#F5CE7E' },
-    { body: '#CFE0EE', ear: '#9DBFD6' },
-    { body: '#FFD3A8', ear: '#F5A867' },
-    { body: '#DCD0F5', ear: '#B3A0E8' },
+exports.CAT_KINDS = [
+    { name: '奶白', body: '#FFE0C8', ear: '#FFC6A5' },
+    { name: '布偶', body: '#F8DCE6', ear: '#EFA6BE' },
+    { name: '奶油', body: '#FFEFC2', ear: '#F5CE7E' },
+    { name: '雾蓝', body: '#CFE0EE', ear: '#9DBFD6' },
+    { name: '橘胖', body: '#FFD3A8', ear: '#F5A867' },
+    { name: '丁香', body: '#DCD0F5', ear: '#B3A0E8' },
+    { name: '奶牛', body: '#E8E4E0', ear: '#4A4145' },
 ];
-exports.CAT_REWARD_KEY = 'cats';
+exports.CAT_COLORS = exports.CAT_KINDS;
+exports.CAT_CAP_PER_KIND = 5;
+exports.CAT_TOTAL_CAP = exports.CAT_KINDS.length * exports.CAT_CAP_PER_KIND;
 exports.FEEDBACK = {
     vibrate: false,
 };
@@ -403,15 +406,38 @@ class GameState {
         this.dangerTimer = 0;
         this.overLine = '';
         this.inviteBest = 0;
-        this.cats = 0;
+        this.catCounts = config_1.CAT_KINDS.map(() => 0);
         this.catVariant = 0;
+        this.catHouseOpen = false;
         this.userCatImage = null;
         this.catFlash = 0;
         this.shake = 0;
         this.bestFlushed = 0;
         this.best = storage.get('best') || 0;
         this.bestStage = storage.get('bestStage') || 1;
-        this.cats = storage.get('cats') || 0;
+        for (let i = 0; i < this.catCounts.length; i++) {
+            this.catCounts[i] = Math.min(config_1.CAT_CAP_PER_KIND, storage.get(`cat${i}`) || 0);
+        }
+    }
+    get cats() {
+        return this.catCounts.reduce((a, b) => a + b, 0);
+    }
+    get catCap() {
+        return config_1.CAT_TOTAL_CAP;
+    }
+    grantCat() {
+        const available = [];
+        for (let i = 0; i < this.catCounts.length; i++) {
+            if (this.catCounts[i] < config_1.CAT_CAP_PER_KIND)
+                available.push(i);
+        }
+        if (available.length === 0)
+            return -1;
+        const kind = available[Math.floor(Math.random() * available.length)];
+        this.catCounts[kind] += 1;
+        this.catVariant = kind;
+        this.storage.set(`cat${kind}`, this.catCounts[kind]);
+        return kind;
     }
     get target() {
         return (0, config_1.stageTarget)(this.stage);
@@ -488,7 +514,7 @@ class GameState {
         return true;
     }
     update(dtSec) {
-        const events = { merges: [], scoreGained: 0, gameOver: false, stageClear: false, shot: false, catReward: false };
+        const events = { merges: [], scoreGained: 0, gameOver: false, stageClear: false, shot: false, catReward: false, catFull: false };
         if (this.cooldown > 0)
             this.cooldown = Math.max(0, this.cooldown - dtSec);
         if (this.shake > 0)
@@ -506,11 +532,14 @@ class GameState {
                 this.score += gained;
                 events.scoreGained += gained;
                 if (m.newLevel === config_1.MAX_LEVEL) {
-                    this.cats += 1;
-                    this.catVariant = Math.floor(Math.random() * config_1.CAT_COLORS.length);
-                    this.storage.set('cats', this.cats);
-                    events.catReward = true;
-                    this.catFlash = 1.2;
+                    const kind = this.grantCat();
+                    if (kind >= 0) {
+                        events.catReward = true;
+                        this.catFlash = 1.2;
+                    }
+                    else {
+                        events.catFull = true;
+                    }
                 }
                 if (m.burst) {
                     this.spawnBurst(m.x, m.y, '#FFD166', m.level * 2);
@@ -651,8 +680,17 @@ function changeCatPhoto() {
     const p = toDesign(cx, cy);
     dbgStart++;
     dbgLast = `s(${Math.round(cx)},${Math.round(cy)})>d(${Math.round(p.x)},${Math.round(p.y)})`;
+    if (state.catHouseOpen) {
+        if ((0, renderer_1.hitCatHouseClose)(p.x, p.y)) {
+            state.catHouseOpen = false;
+        }
+        else if ((0, renderer_1.hitCatHouseUpload)(p.x, p.y)) {
+            changeCatPhoto();
+        }
+        return;
+    }
     if (state.cats > 0 && (0, renderer_1.hitCatChip)(p.x, p.y)) {
-        changeCatPhoto();
+        state.catHouseOpen = true;
         return;
     }
     if (state.status === 'ready') {
@@ -700,7 +738,9 @@ const raf = typeof canvas.requestAnimationFrame === 'function'
 function loop(ts) {
     const dt = lastTs === 0 ? 0.016 : Math.min((ts - lastTs) / 1000, 0.05);
     lastTs = ts;
-    const ev = state.update(dt);
+    const ev = state.catHouseOpen
+        ? { merges: [], scoreGained: 0, gameOver: false, stageClear: false, shot: false, catReward: false, catFull: false }
+        : state.update(dt);
     if (ev.merges.length > 0 && config_1.FEEDBACK.vibrate)
         (0, adapter_1.vibrate)();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -922,8 +962,11 @@ function showRewardedAd(adUnitId) {
 __def("render/renderer.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.CAT_HOUSE_LAYOUT = void 0;
 exports.hitCatChip = hitCatChip;
 exports.render = render;
+exports.hitCatHouseClose = hitCatHouseClose;
+exports.hitCatHouseUpload = hitCatHouseUpload;
 exports.hitStartButton = hitStartButton;
 const config_1 = require("../config");
 const state_1 = require("../core/state");
@@ -1018,7 +1061,7 @@ function drawHud(ctx, s) {
         ctx.textAlign = 'right';
         ctx.fillStyle = mute;
         ctx.font = 'bold 12px -apple-system, sans-serif';
-        ctx.fillText(`×${s.cats}`, cx - 15, cy + 4);
+        ctx.fillText(`${s.cats}/${s.catCap}`, cx - 15, cy + 4);
     }
 }
 function hitCatChip(x, y) {
@@ -1045,7 +1088,7 @@ function drawCatChip(ctx, cx, cy, r, s) {
         ctx.restore();
     }
     else {
-        const c = config_1.CAT_COLORS[s.catVariant % config_1.CAT_COLORS.length];
+        const c = config_1.CAT_KINDS[s.catVariant % config_1.CAT_KINDS.length];
         ctx.fillStyle = c.ear;
         ctx.beginPath();
         ctx.moveTo(cx - r * 0.9, cy - r * 0.45);
@@ -1182,6 +1225,118 @@ function render(ctx, s) {
         ctx.fillText(btnText, config_1.DESIGN_WIDTH / 2, by + bh / 2 + 1);
         ctx.restore();
     }
+    if (s.catHouseOpen)
+        drawCatHouse(ctx, s);
+}
+exports.CAT_HOUSE_LAYOUT = {
+    cols: 4,
+    cellW: 78,
+    cellH: 96,
+    gap: 10,
+    top: 158,
+    uploadBtn: { w: 180, h: 44, y: 452 },
+    closeBtn: { w: 180, h: 44, y: 508 },
+};
+function catHouseButtonRect(btn) {
+    const x = (config_1.DESIGN_WIDTH - btn.w) / 2;
+    return { x, y: btn.y, w: btn.w, h: btn.h };
+}
+function hitCatHouseClose(x, y) {
+    const r = catHouseButtonRect(exports.CAT_HOUSE_LAYOUT.closeBtn);
+    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+function hitCatHouseUpload(x, y) {
+    const r = catHouseButtonRect(exports.CAT_HOUSE_LAYOUT.uploadBtn);
+    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+function drawCatHouse(ctx, s) {
+    const L = exports.CAT_HOUSE_LAYOUT;
+    ctx.save();
+    ctx.fillStyle = '#FFF7F2';
+    ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#5B4B48';
+    ctx.font = 'bold 24px -apple-system, sans-serif';
+    ctx.fillText('我的猫舍', config_1.DESIGN_WIDTH / 2, 96);
+    ctx.fillStyle = 'rgba(91,75,72,0.6)';
+    ctx.font = '13px -apple-system, sans-serif';
+    ctx.fillText(`已收集 ${s.cats} / ${s.catCap} 只`, config_1.DESIGN_WIDTH / 2, 124);
+    const gridW = L.cols * L.cellW + (L.cols - 1) * L.gap;
+    const left = (config_1.DESIGN_WIDTH - gridW) / 2;
+    for (let i = 0; i < config_1.CAT_KINDS.length; i++) {
+        const col = i % L.cols;
+        const row = Math.floor(i / L.cols);
+        const x = left + col * (L.cellW + L.gap);
+        const y = L.top + row * (L.cellH + L.gap);
+        const kind = config_1.CAT_KINDS[i];
+        const owned = s.catCounts[i] || 0;
+        roundRect(ctx, x, y, L.cellW, L.cellH, 14);
+        ctx.fillStyle = owned > 0 ? '#FFF1E8' : 'rgba(91,75,72,0.05)';
+        ctx.fill();
+        const cx = x + L.cellW / 2;
+        const cy = y + 34;
+        if (owned > 0) {
+            drawCatFace(ctx, cx, cy, 21, kind.body, kind.ear);
+        }
+        else {
+            drawCatFace(ctx, cx, cy, 21, 'rgba(91,75,72,0.10)', 'rgba(91,75,72,0.14)');
+            ctx.fillStyle = 'rgba(91,75,72,0.45)';
+            ctx.font = 'bold 15px -apple-system, sans-serif';
+            ctx.fillText('?', cx, cy + 6);
+        }
+        ctx.textAlign = 'center';
+        ctx.fillStyle = owned > 0 ? '#5B4B48' : 'rgba(91,75,72,0.35)';
+        ctx.font = '12px -apple-system, sans-serif';
+        ctx.fillText(kind.name, cx, y + 72);
+        ctx.fillStyle = owned >= config_1.CAT_CAP_PER_KIND ? '#FB923C' : 'rgba(91,75,72,0.45)';
+        ctx.font = 'bold 11px -apple-system, sans-serif';
+        ctx.fillText(`${owned}/${config_1.CAT_CAP_PER_KIND}`, cx, y + 89);
+    }
+    const up = catHouseButtonRect(L.uploadBtn);
+    roundRect(ctx, up.x, up.y, up.w, up.h, 22);
+    ctx.fillStyle = '#FB923C';
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 15px -apple-system, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('换成我的猫', config_1.DESIGN_WIDTH / 2, up.y + up.h / 2 + 1);
+    const cl = catHouseButtonRect(L.closeBtn);
+    roundRect(ctx, cl.x, cl.y, cl.w, cl.h, 22);
+    ctx.fillStyle = 'rgba(91,75,72,0.10)';
+    ctx.fill();
+    ctx.fillStyle = '#5B4B48';
+    ctx.font = 'bold 15px -apple-system, sans-serif';
+    ctx.fillText('收起', config_1.DESIGN_WIDTH / 2, cl.y + cl.h / 2 + 1);
+    ctx.restore();
+}
+function drawCatFace(ctx, cx, cy, r, body, ear) {
+    ctx.fillStyle = ear;
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.9, cy - r * 0.45);
+    ctx.lineTo(cx - r * 0.62, cy - r * 1.15);
+    ctx.lineTo(cx - r * 0.12, cy - r * 0.75);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx + r * 0.9, cy - r * 0.45);
+    ctx.lineTo(cx + r * 0.62, cy - r * 1.15);
+    ctx.lineTo(cx + r * 0.12, cy - r * 0.75);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.95, 0, Math.PI * 2);
+    ctx.fillStyle = body;
+    ctx.fill();
+    ctx.fillStyle = '#5B4B48';
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.34, cy - r * 0.1, Math.max(1, r * 0.11), 0, Math.PI * 2);
+    ctx.arc(cx + r * 0.34, cy - r * 0.1, Math.max(1, r * 0.11), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy + r * 0.32, Math.max(1, r * 0.09), 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(120,70,60,0.55)';
+    ctx.fill();
 }
 function hitStartButton(x, y, wide = false) {
     const bw = wide ? 214 : 168;
