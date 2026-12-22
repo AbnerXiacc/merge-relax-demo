@@ -1353,11 +1353,13 @@ function changeCatPhoto() {
         }
         return;
     }
-    if (state.mode === 'merge' && state.status === 'playing') {
-        const idx = (0, renderer_1.hitItemButton)(p.x, p.y);
-        if (idx >= 0) {
-            barPress = { kind: ['shake', 'undo', 'drum'][idx] };
-            return;
+    if (state.status === 'playing') {
+        if (state.mode === 'merge') {
+            const idx = (0, renderer_1.hitItemButton)(p.x, p.y);
+            if (idx >= 0) {
+                barPress = { kind: ['shake', 'undo', 'drum'][idx] };
+                return;
+            }
         }
         if ((0, renderer_1.hitBarRestart)(p.x, p.y)) {
             barPress = { kind: 'restart' };
@@ -1696,7 +1698,7 @@ function showRewardedAd(adUnitId) {
 __def("render/renderer.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TALENT_PANEL = exports.STAGE_BAR = exports.ITEM_BAR = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = exports.HOME_DECO = exports.HOME = exports.READY_TALENT = exports.CAT_HOUSE_ENTRY = void 0;
+exports.TALENT_PANEL = exports.STAGE_ACTIONS = exports.ITEM_BAR = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = exports.HOME_DECO = exports.HOME = exports.READY_TALENT = exports.CAT_HOUSE_ENTRY = void 0;
 exports.hitCatChip = hitCatChip;
 exports.render = render;
 exports.hitReadyTalents = hitReadyTalents;
@@ -1781,12 +1783,10 @@ function drawHud(ctx, s) {
     ctx.fillStyle = mute;
     ctx.font = '11px -apple-system, sans-serif';
     ctx.fillText('分数', 24, 26);
+    ctx.fillText(`最高 ${s.best}`, 58, 26);
     ctx.fillStyle = ink;
     ctx.font = 'bold 30px -apple-system, sans-serif';
     ctx.fillText(String(s.score), 24, 56);
-    ctx.fillStyle = mute;
-    ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText(`最高 ${s.best}`, 24, 78);
     const preview = s.previewLevels;
     ctx.textAlign = 'center';
     ctx.fillStyle = mute;
@@ -1807,6 +1807,7 @@ function drawHud(ctx, s) {
     ctx.fillStyle = ink;
     ctx.font = 'bold 17px -apple-system, sans-serif';
     ctx.fillText(`${s.stageProgress}/${s.target}`, config_1.DESIGN_WIDTH - 24, 78);
+    drawStageActions(ctx);
 }
 function drawClearHud(ctx, s) {
     const H = config_1.LAYOUT.hudHeight;
@@ -1829,12 +1830,10 @@ function drawClearHud(ctx, s) {
     ctx.fillStyle = mute;
     ctx.font = '11px -apple-system, sans-serif';
     ctx.fillText('分数', 24, 26);
+    ctx.fillText(`最高 ${s.best}`, 58, 26);
     ctx.fillStyle = ink;
-    ctx.font = 'bold 26px -apple-system, sans-serif';
+    ctx.font = 'bold 30px -apple-system, sans-serif';
     ctx.fillText(String(s.score), 24, 56);
-    ctx.fillStyle = mute;
-    ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText(`第 ${s.stage} 关 · 消消 · 剩 ${s.clearRemaining} 颗`, 24, 78);
     const t = Math.ceil(s.clearTimeLeft);
     const urgent = s.clearTimeLeft <= 10;
     ctx.textAlign = 'center';
@@ -1855,6 +1854,10 @@ function drawClearHud(ctx, s) {
         ctx.fillStyle = urgent ? '#EF4444' : '#FB923C';
         ctx.fill();
     }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(91,75,72,0.45)';
+    ctx.font = '10px -apple-system, sans-serif';
+    ctx.fillText(`第 ${s.stage} 关 · 剩 ${s.clearRemaining} 颗`, config_1.DESIGN_WIDTH / 2, 88);
     drawCatHouseEntry(ctx, s);
     ctx.textAlign = 'right';
     ctx.fillStyle = mute;
@@ -1863,6 +1866,7 @@ function drawClearHud(ctx, s) {
     ctx.fillStyle = s.clearScore >= s.clearTarget ? '#16A34A' : ink;
     ctx.font = 'bold 17px -apple-system, sans-serif';
     ctx.fillText(`${s.clearScore}/${s.clearTarget}`, config_1.DESIGN_WIDTH - 24, 74);
+    drawStageActions(ctx);
 }
 exports.CAT_HOUSE_ENTRY = { w: 96, h: 26, x: config_1.DESIGN_WIDTH - 22 - 96, y: 8, iconR: 9 };
 function drawCatHouseEntry(ctx, s) {
@@ -2443,10 +2447,13 @@ exports.ITEM_BAR = {
     r: 22,
     ys: [248, 306, 364],
 };
-exports.STAGE_BAR = {
-    x: 32,
-    r: 16,
-    ys: [268, 316],
+exports.STAGE_ACTIONS = {
+    y: 62,
+    h: 22,
+    items: [
+        { kind: 'restart', x: 24, w: 52, label: '重开' },
+        { kind: 'home', x: 80, w: 52, label: '主页' },
+    ],
 };
 function drawItemIcon(ctx, kind, cx, cy, color) {
     ctx.save();
@@ -2534,25 +2541,28 @@ function drawItemBar(ctx, s) {
         ctx.fillText(on ? String(left) : '+', B.x + B.r - 5, cy + B.r - 5);
         ctx.restore();
     }
-    const acts = [
-        { kind: 'restart', y: exports.STAGE_BAR.ys[0], label: '重开本关' },
-        { kind: 'home', y: exports.STAGE_BAR.ys[1], label: '返回主页' },
-    ];
-    for (const a of acts) {
+    drawStageActions(ctx);
+}
+function drawStageActions(ctx) {
+    for (const a of exports.STAGE_ACTIONS.items) {
+        const cy = exports.STAGE_ACTIONS.y + exports.STAGE_ACTIONS.h / 2;
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(exports.STAGE_BAR.x, a.y, exports.STAGE_BAR.r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,250,246,0.86)';
+        roundRect(ctx, a.x, exports.STAGE_ACTIONS.y, a.w, exports.STAGE_ACTIONS.h, exports.STAGE_ACTIONS.h / 2);
+        ctx.fillStyle = 'rgba(255,250,246,0.92)';
         ctx.fill();
         ctx.lineWidth = 1.2;
         ctx.strokeStyle = 'rgba(91,75,72,0.16)';
         ctx.stroke();
-        drawItemIcon(ctx, a.kind, exports.STAGE_BAR.x, a.y, 'rgba(91,75,72,0.55)');
+        ctx.save();
+        ctx.translate(a.x + 15, cy);
+        ctx.scale(0.62, 0.62);
+        drawItemIcon(ctx, a.kind, 0, 0, 'rgba(91,75,72,0.55)');
+        ctx.restore();
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = 'rgba(91,75,72,0.42)';
+        ctx.fillStyle = 'rgba(91,75,72,0.55)';
         ctx.font = '10px -apple-system, sans-serif';
-        ctx.fillText(a.label, exports.STAGE_BAR.x + exports.STAGE_BAR.r + 6, a.y + 1);
+        ctx.fillText(a.label, a.x + 26, cy + 1);
         ctx.restore();
     }
 }
@@ -2565,10 +2575,12 @@ function hitItemButton(x, y) {
     return -1;
 }
 function hitBarRestart(x, y) {
-    return Math.hypot(x - exports.STAGE_BAR.x, y - exports.STAGE_BAR.ys[0]) <= exports.STAGE_BAR.r + 6;
+    const a = exports.STAGE_ACTIONS.items[0];
+    return x >= a.x - 4 && x <= a.x + a.w + 4 && y >= exports.STAGE_ACTIONS.y - 5 && y <= exports.STAGE_ACTIONS.y + exports.STAGE_ACTIONS.h + 5;
 }
 function hitBarHome(x, y) {
-    return Math.hypot(x - exports.STAGE_BAR.x, y - exports.STAGE_BAR.ys[1]) <= exports.STAGE_BAR.r + 6;
+    const a = exports.STAGE_ACTIONS.items[1];
+    return x >= a.x - 4 && x <= a.x + a.w + 4 && y >= exports.STAGE_ACTIONS.y - 5 && y <= exports.STAGE_ACTIONS.y + exports.STAGE_ACTIONS.h + 5;
 }
 exports.TALENT_PANEL = { w: 330, h: 470, top: 90, cardW: 146, cardH: 76, colX: [26, 183], rowY: [58, 142, 226, 310], closeY: 486, closeH: 34 };
 function drawTalentPanel(ctx, s) {
