@@ -113,6 +113,29 @@ exports.CAT_KINDS = [
     { name: '橘胖', body: '#FFD3A8', ear: '#F5A867' },
     { name: '丁香', body: '#DCD0F5', ear: '#B3A0E8' },
     { name: '奶牛', body: '#E8E4E0', ear: '#4A4145' },
+    { name: '暹罗', body: '#E6D6C4', ear: '#6B4E3D' },
+    { name: '狸花', body: '#D9CDBB', ear: '#7A6A55' },
+    { name: '玄猫', body: '#5F5A62', ear: '#3B3740' },
+    { name: '缅因', body: '#D7C3A8', ear: '#8A6A4B' },
+    { name: '英短', body: '#C9D3DC', ear: '#7E8C9A' },
+    { name: '折耳', body: '#F2D6C9', ear: '#D79E86' },
+    { name: '布丁', body: '#FFE9B8', ear: '#F0C063' },
+    { name: '焦糖', body: '#E9C6A0', ear: '#B67B45' },
+    { name: '抹茶', body: '#D5E8C8', ear: '#9CC47F' },
+    { name: '海盐', body: '#D6E9EC', ear: '#94C3C9' },
+    { name: '蜜桃', body: '#FFD9CF', ear: '#F49F8C' },
+    { name: '樱花', body: '#FBE0EA', ear: '#EDA3BE' },
+    { name: '葡萄', body: '#E2D6F2', ear: '#A98FD1' },
+    { name: '薄荷', body: '#D2EEE2', ear: '#8FCDB4' },
+    { name: '柠檬', body: '#FAF3C0', ear: '#E6D468' },
+    { name: '可可', body: '#D8C3B4', ear: '#9C7862' },
+    { name: '芝麻', body: '#CFC8C0', ear: '#6E655C' },
+    { name: '银渐层', body: '#E4E6E8', ear: '#9AA0A6' },
+    { name: '三花', body: '#F0DFD0', ear: '#C98F6B' },
+    { name: '玳瑁', body: '#C9B4A4', ear: '#6B5240' },
+    { name: '山猫', body: '#CDBFAE', ear: '#7E6A52' },
+    { name: '雪球', body: '#F7F3EF', ear: '#C9C0B8' },
+    { name: '团子', body: '#F5E4D6', ear: '#D3A98C' },
 ];
 exports.CAT_COLORS = exports.CAT_KINDS;
 exports.CAT_CAP_PER_KIND = 5;
@@ -409,6 +432,7 @@ class GameState {
         this.catCounts = config_1.CAT_KINDS.map(() => 0);
         this.catVariant = 0;
         this.catHouseOpen = false;
+        this.catHousePage = 0;
         this.userCatImage = null;
         this.catFlash = 0;
         this.shake = 0;
@@ -687,6 +711,12 @@ function changeCatPhoto() {
         else if ((0, renderer_1.hitCatHouseUpload)(p.x, p.y)) {
             changeCatPhoto();
         }
+        else if ((0, renderer_1.hitCatHousePrev)(p.x, p.y)) {
+            state.catHousePage = Math.max(0, state.catHousePage - 1);
+        }
+        else if ((0, renderer_1.hitCatHouseNext)(p.x, p.y)) {
+            state.catHousePage = Math.min(renderer_1.CAT_HOUSE_PAGES - 1, state.catHousePage + 1);
+        }
         return;
     }
     if (state.cats > 0 && (0, renderer_1.hitCatChip)(p.x, p.y)) {
@@ -694,8 +724,14 @@ function changeCatPhoto() {
         return;
     }
     if (state.status === 'ready') {
-        if ((0, renderer_1.hitStartButton)(p.x, p.y))
+        if ((0, renderer_1.hitStartButton)(p.x, p.y)) {
             state.reset();
+            return;
+        }
+        if ((0, renderer_1.hitReadyCatHouse)(p.x, p.y)) {
+            state.catHousePage = 0;
+            state.catHouseOpen = true;
+        }
         return;
     }
     if (state.status === 'stageClear') {
@@ -962,9 +998,10 @@ function showRewardedAd(adUnitId) {
 __def("render/renderer.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CAT_HOUSE_LAYOUT = void 0;
+exports.hitCatHouseNext = exports.hitCatHousePrev = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = void 0;
 exports.hitCatChip = hitCatChip;
 exports.render = render;
+exports.hitReadyCatHouse = hitReadyCatHouse;
 exports.hitCatHouseClose = hitCatHouseClose;
 exports.hitCatHouseUpload = hitCatHouseUpload;
 exports.hitStartButton = hitStartButton;
@@ -1223,20 +1260,43 @@ function render(ctx, s) {
         ctx.textBaseline = 'middle';
         const btnText = s.status === 'ready' ? '开始' : s.status === 'stageClear' ? '下一关' : '从第 1 关重新开始';
         ctx.fillText(btnText, config_1.DESIGN_WIDTH / 2, by + bh / 2 + 1);
+        if (s.status === 'ready') {
+            const cy = config_1.DESIGN_HEIGHT / 2 + 92;
+            const cw = 168;
+            const ch = 44;
+            roundRect(ctx, (config_1.DESIGN_WIDTH - cw) / 2, cy, cw, ch, 22);
+            ctx.fillStyle = 'rgba(91,75,72,0.09)';
+            ctx.fill();
+            ctx.fillStyle = '#5B4B48';
+            ctx.font = 'bold 15px -apple-system, sans-serif';
+            ctx.fillText(`我的猫舍 ${s.cats}/${s.catCap}`, config_1.DESIGN_WIDTH / 2, cy + ch / 2 + 1);
+        }
         ctx.restore();
     }
     if (s.catHouseOpen)
         drawCatHouse(ctx, s);
 }
+function hitReadyCatHouse(x, y) {
+    const cw = 168;
+    const ch = 44;
+    const cy = config_1.DESIGN_HEIGHT / 2 + 92;
+    return x >= (config_1.DESIGN_WIDTH - cw) / 2 && x <= (config_1.DESIGN_WIDTH + cw) / 2 && y >= cy && y <= cy + ch;
+}
 exports.CAT_HOUSE_LAYOUT = {
-    cols: 4,
-    cellW: 78,
-    cellH: 96,
-    gap: 10,
-    top: 158,
-    uploadBtn: { w: 180, h: 44, y: 452 },
-    closeBtn: { w: 180, h: 44, y: 508 },
+    cols: 5,
+    rows: 3,
+    cellW: 64,
+    cellH: 92,
+    gapX: 8,
+    gapY: 8,
+    top: 146,
+    prevBtn: { x: 34, y: 474, w: 40, h: 34 },
+    nextBtn: { x: config_1.DESIGN_WIDTH - 74, y: 474, w: 40, h: 34 },
+    uploadBtn: { w: 180, h: 44, y: 524 },
+    closeBtn: { w: 180, h: 44, y: 576 },
 };
+exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT.cols * exports.CAT_HOUSE_LAYOUT.rows;
+exports.CAT_HOUSE_PAGES = Math.ceil(config_1.CAT_KINDS.length / exports.CATS_PER_PAGE);
 function catHouseButtonRect(btn) {
     const x = (config_1.DESIGN_WIDTH - btn.w) / 2;
     return { x, y: btn.y, w: btn.w, h: btn.h };
@@ -1245,6 +1305,13 @@ function hitCatHouseClose(x, y) {
     const r = catHouseButtonRect(exports.CAT_HOUSE_LAYOUT.closeBtn);
     return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 }
+function inRect(x, y, r) {
+    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+const hitCatHousePrev = (x, y) => inRect(x, y, exports.CAT_HOUSE_LAYOUT.prevBtn);
+exports.hitCatHousePrev = hitCatHousePrev;
+const hitCatHouseNext = (x, y) => inRect(x, y, exports.CAT_HOUSE_LAYOUT.nextBtn);
+exports.hitCatHouseNext = hitCatHouseNext;
 function hitCatHouseUpload(x, y) {
     const r = catHouseButtonRect(exports.CAT_HOUSE_LAYOUT.uploadBtn);
     return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
@@ -1257,41 +1324,60 @@ function drawCatHouse(ctx, s) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#5B4B48';
-    ctx.font = 'bold 24px -apple-system, sans-serif';
-    ctx.fillText('我的猫舍', config_1.DESIGN_WIDTH / 2, 96);
+    ctx.font = 'bold 23px -apple-system, sans-serif';
+    ctx.fillText('我的猫舍', config_1.DESIGN_WIDTH / 2, 84);
     ctx.fillStyle = 'rgba(91,75,72,0.6)';
-    ctx.font = '13px -apple-system, sans-serif';
-    ctx.fillText(`已收集 ${s.cats} / ${s.catCap} 只`, config_1.DESIGN_WIDTH / 2, 124);
-    const gridW = L.cols * L.cellW + (L.cols - 1) * L.gap;
+    ctx.font = '12px -apple-system, sans-serif';
+    ctx.fillText(`已收集 ${s.cats} / ${s.catCap} 只 · ${config_1.CAT_KINDS.length} 个品种`, config_1.DESIGN_WIDTH / 2, 110);
+    const page = Math.max(0, Math.min(exports.CAT_HOUSE_PAGES - 1, s.catHousePage));
+    const start = page * exports.CATS_PER_PAGE;
+    const gridW = L.cols * L.cellW + (L.cols - 1) * L.gapX;
     const left = (config_1.DESIGN_WIDTH - gridW) / 2;
-    for (let i = 0; i < config_1.CAT_KINDS.length; i++) {
-        const col = i % L.cols;
-        const row = Math.floor(i / L.cols);
-        const x = left + col * (L.cellW + L.gap);
-        const y = L.top + row * (L.cellH + L.gap);
+    for (let k = 0; k < exports.CATS_PER_PAGE; k++) {
+        const i = start + k;
+        if (i >= config_1.CAT_KINDS.length)
+            break;
+        const col = k % L.cols;
+        const row = Math.floor(k / L.cols);
+        const x = left + col * (L.cellW + L.gapX);
+        const y = L.top + row * (L.cellH + L.gapY);
         const kind = config_1.CAT_KINDS[i];
         const owned = s.catCounts[i] || 0;
-        roundRect(ctx, x, y, L.cellW, L.cellH, 14);
+        roundRect(ctx, x, y, L.cellW, L.cellH, 12);
         ctx.fillStyle = owned > 0 ? '#FFF1E8' : 'rgba(91,75,72,0.05)';
         ctx.fill();
         const cx = x + L.cellW / 2;
-        const cy = y + 34;
+        const cy = y + 30;
         if (owned > 0) {
-            drawCatFace(ctx, cx, cy, 21, kind.body, kind.ear);
+            drawCatFace(ctx, cx, cy, 17, kind.body, kind.ear);
         }
         else {
-            drawCatFace(ctx, cx, cy, 21, 'rgba(91,75,72,0.10)', 'rgba(91,75,72,0.14)');
-            ctx.fillStyle = 'rgba(91,75,72,0.45)';
-            ctx.font = 'bold 15px -apple-system, sans-serif';
+            ctx.beginPath();
+            ctx.setLineDash([3, 3]);
+            ctx.arc(cx, cy, 15, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(91,75,72,0.22)';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(91,75,72,0.30)';
+            ctx.font = 'bold 17px -apple-system, sans-serif';
             ctx.fillText('?', cx, cy + 6);
         }
         ctx.textAlign = 'center';
-        ctx.fillStyle = owned > 0 ? '#5B4B48' : 'rgba(91,75,72,0.35)';
+        ctx.fillStyle = owned > 0 ? '#5B4B48' : 'rgba(91,75,72,0.32)';
+        ctx.font = '11px -apple-system, sans-serif';
+        ctx.fillText(kind.name, cx, y + 62);
+        ctx.fillStyle = owned >= config_1.CAT_CAP_PER_KIND ? '#FB923C' : 'rgba(91,75,72,0.42)';
+        ctx.font = 'bold 10px -apple-system, sans-serif';
+        ctx.fillText(`${owned}/${config_1.CAT_CAP_PER_KIND}`, cx, y + 80);
+    }
+    if (exports.CAT_HOUSE_PAGES > 1) {
+        drawArrow(ctx, L.prevBtn, page > 0 ? '#5B4B48' : 'rgba(91,75,72,0.18)', -1);
+        drawArrow(ctx, L.nextBtn, page < exports.CAT_HOUSE_PAGES - 1 ? '#5B4B48' : 'rgba(91,75,72,0.18)', 1);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(91,75,72,0.55)';
         ctx.font = '12px -apple-system, sans-serif';
-        ctx.fillText(kind.name, cx, y + 72);
-        ctx.fillStyle = owned >= config_1.CAT_CAP_PER_KIND ? '#FB923C' : 'rgba(91,75,72,0.45)';
-        ctx.font = 'bold 11px -apple-system, sans-serif';
-        ctx.fillText(`${owned}/${config_1.CAT_CAP_PER_KIND}`, cx, y + 89);
+        ctx.fillText(`${page + 1} / ${exports.CAT_HOUSE_PAGES}`, config_1.DESIGN_WIDTH / 2, L.prevBtn.y + 22);
     }
     const up = catHouseButtonRect(L.uploadBtn);
     roundRect(ctx, up.x, up.y, up.w, up.h, 22);
@@ -1309,6 +1395,17 @@ function drawCatHouse(ctx, s) {
     ctx.font = 'bold 15px -apple-system, sans-serif';
     ctx.fillText('收起', config_1.DESIGN_WIDTH / 2, cl.y + cl.h / 2 + 1);
     ctx.restore();
+}
+function drawArrow(ctx, r, color, dir) {
+    ctx.beginPath();
+    ctx.moveTo(r.x + r.w / 2 - 5 * dir, r.y + 8);
+    ctx.lineTo(r.x + r.w / 2 + 5 * dir, r.y + r.h / 2);
+    ctx.lineTo(r.x + r.w / 2 - 5 * dir, r.y + r.h - 8);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
 }
 function drawCatFace(ctx, cx, cy, r, body, ear) {
     ctx.fillStyle = ear;
