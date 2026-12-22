@@ -45,15 +45,16 @@ exports.DESIGN_WIDTH = 375;
 exports.DESIGN_HEIGHT = 667;
 exports.LEVELS = [
     { r: 0, color: '#FFFFFF', name: '空' },
-    { r: 14, color: '#FFB3C1', name: '樱桃' },
-    { r: 21, color: '#FFD6A5', name: '杏子' },
-    { r: 31, color: '#FFF3B0', name: '柠檬' },
-    { r: 45, color: '#B7E4C7', name: '青提' },
-    { r: 66, color: '#A0D2EB', name: '蓝莓' },
-    { r: 96, color: '#C7B9FF', name: '西瓜' },
+    { r: 16, color: '#FFB3C1', name: '樱桃' },
+    { r: 23, color: '#FFD6A5', name: '杏子' },
+    { r: 34, color: '#FFF3B0', name: '柠檬' },
+    { r: 49, color: '#B7E4C7', name: '青提' },
+    { r: 71, color: '#A0D2EB', name: '蓝莓' },
+    { r: 103, color: '#C7B9FF', name: '葡萄' },
+    { r: 148, color: '#F7B267', name: '芒果' },
 ];
 exports.MAX_LEVEL = exports.LEVELS.length - 1;
-exports.SPAWN_LEVELS = [1, 1, 2];
+exports.SPAWN_LEVELS = [1, 1, 2, 2, 3];
 exports.PHYSICS = {
     gravity: 2100,
     restitution: 0.32,
@@ -68,15 +69,17 @@ exports.LAYOUT = {
     aimGap: 6,
 };
 exports.STAGE = {
-    baseTarget: 700,
-    targetStep: 380,
+    baseTarget: 500,
+    targetStep: 300,
+    targetAccel: 45,
 };
 function stageTarget(stage) {
-    return exports.STAGE.baseTarget + (Math.max(1, stage) - 1) * exports.STAGE.targetStep;
+    const n = Math.max(1, stage) - 1;
+    return exports.STAGE.baseTarget + exports.STAGE.targetStep * n + exports.STAGE.targetAccel * n * n;
 }
 exports.RULES = {
     dangerLineY: 132,
-    dangerGraceSec: 1.6,
+    dangerGraceSec: 2.0,
     dropCooldownSec: 0.42,
 };
 exports.OVER_LINES = [
@@ -244,6 +247,7 @@ function substep(balls, w, dt, radiusOf, maxLevel) {
         collideGround(b, w);
     }
     const toMerge = [];
+    const toBurst = [];
     for (let i = 0; i < balls.length; i++) {
         for (let j = i + 1; j < balls.length; j++) {
             const a = balls[i];
@@ -256,6 +260,10 @@ function substep(balls, w, dt, radiusOf, maxLevel) {
                 continue;
             if (a.level === b.level && a.level < maxLevel) {
                 toMerge.push([a, b]);
+                continue;
+            }
+            if (a.level === b.level && a.level >= maxLevel) {
+                toBurst.push([a, b]);
                 continue;
             }
             const nx = dx / dist;
@@ -300,6 +308,22 @@ function substep(balls, w, dt, radiusOf, maxLevel) {
             merged.vy = (a.vy + b.vy) * 0.35 - 120;
             balls.push(merged);
             merges.push({ level, newLevel: level, x: merged.x, y: merged.y, score: level * 10 });
+        }
+        for (let i = balls.length - 1; i >= 0; i--) {
+            if (dead.has(balls[i].id))
+                balls.splice(i, 1);
+        }
+    }
+    if (toBurst.length > 0) {
+        const dead = new Set();
+        for (const [a, b] of toBurst) {
+            if (dead.has(a.id) || dead.has(b.id))
+                continue;
+            dead.add(a.id);
+            dead.add(b.id);
+            const x = (a.x + b.x) / 2;
+            const y = (a.y + b.y) / 2;
+            merges.push({ level: a.level, newLevel: 0, x, y, score: a.level * 20, burst: true });
         }
         for (let i = balls.length - 1; i >= 0; i--) {
             if (dead.has(balls[i].id))
@@ -462,10 +486,16 @@ class GameState {
         const merges = (0, physics_1.stepWorld)(this.balls, W, dtSec, radiusOf, config_1.MAX_LEVEL);
         if (merges.length > 0) {
             for (const m of merges) {
-                const gained = (0, config_1.scoreOfLevel)(m.level);
+                const gained = m.score;
                 this.score += gained;
                 events.scoreGained += gained;
-                this.spawnBurst(m.x, m.y, config_1.LEVELS[Math.min(m.level, config_1.MAX_LEVEL)].color, m.level);
+                if (m.burst) {
+                    this.spawnBurst(m.x, m.y, '#FFD166', m.level * 2);
+                    this.spawnBurst(m.x, m.y, config_1.LEVELS[Math.min(m.level, config_1.MAX_LEVEL)].color, m.level);
+                }
+                else {
+                    this.spawnBurst(m.x, m.y, config_1.LEVELS[Math.min(m.level, config_1.MAX_LEVEL)].color, m.level);
+                }
             }
             this.shake = Math.min(1, 0.35 + merges.length * 0.15);
             events.merges = merges;
