@@ -36,7 +36,7 @@
 __def("config.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CLEAR = exports.SHARE_TITLES = exports.FEEDBACK = exports.CAT_TOTAL_CAP = exports.CAT_CAP_PER_KIND = exports.CAT_COLORS = exports.CAT_KINDS = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.TALENT_SLOTS = exports.TALENT_GROUPS = exports.TALENT_UNLOCK_COUNT = exports.ITEMS = exports.PREVIEW = exports.COMBO = exports.CLEAR = exports.SHARE_TITLES = exports.FEEDBACK = exports.CAT_TOTAL_CAP = exports.CAT_CAP_PER_KIND = exports.CAT_COLORS = exports.CAT_KINDS = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
 exports.stageTarget = stageTarget;
 exports.pickOverLine = pickOverLine;
 exports.shareTitle = shareTitle;
@@ -69,9 +69,9 @@ exports.LAYOUT = {
     aimGap: 6,
 };
 exports.STAGE = {
-    baseTarget: 500,
-    targetStep: 300,
-    targetAccel: 45,
+    baseTarget: 600,
+    targetStep: 400,
+    targetAccel: 260,
 };
 function stageTarget(stage) {
     const n = Math.max(1, stage) - 1;
@@ -79,7 +79,7 @@ function stageTarget(stage) {
 }
 exports.RULES = {
     dangerLineY: 132,
-    dangerGraceSec: 2.0,
+    dangerGraceSec: 1.6,
     dropCooldownSec: 0.42,
 };
 exports.OVER_LINES = [
@@ -170,6 +170,41 @@ exports.CLEAR = {
     touchSlack: 8,
     timeBonusPerSec: 8,
 };
+exports.COMBO = {
+    windowSec: 1.2,
+    trigger: 3,
+    frenzySec: 4,
+    frenzyMul: 1.5,
+    perCombo: 5,
+    maxCombo: 9,
+};
+exports.PREVIEW = { base: 2, max: 3 };
+exports.ITEMS = {
+    undoPerStage: 1,
+    shakePerStage: 1,
+    drumPerStage: 1,
+    shakeSec: 1.2,
+    shakeImpulse: 90,
+    shakePull: 1100,
+    drumSec: 2.6,
+    drumSpin: 4.2,
+    drumOutward: 90,
+    drumJitter: 220,
+    drumCenterY: 470,
+    drumRadius: 150,
+};
+exports.TALENT_UNLOCK_COUNT = 3;
+exports.TALENT_GROUPS = [
+    { id: 'cream', name: '奶白系', short: '奶白', desc: '过关额外多得 1 只猫', members: [0, 2, 21] },
+    { id: 'orange', name: '橘胖系', short: '橘胖', desc: '所有合成得分 +15%', members: [4, 13, 14] },
+    { id: 'cow', name: '奶牛系', short: '奶牛', desc: '每关多 1 次撤回', members: [6, 9, 22, 23] },
+    { id: 'ragdoll', name: '布偶系', short: '布偶', desc: '预览多看到 1 个球', members: [1, 5, 17, 18] },
+    { id: 'siam', name: '暹罗系', short: '暹罗', desc: '警戒线缓冲 +0.8 秒', members: [7, 8, 10, 12] },
+    { id: 'mint', name: '薄荷系', short: '薄荷', desc: '每 10 次合成掉 1 个三级球', members: [15, 16, 19, 20] },
+    { id: 'silver', name: '银渐层系', short: '银渐层', desc: '连锁判定窗口 1.2 → 2.0 秒', members: [3, 11, 24, 28] },
+    { id: 'tortoise', name: '玳瑁系', short: '玳瑁', desc: '大肥猫对撞爆掉时多给 1 只猫', members: [25, 26, 27, 29] },
+];
+exports.TALENT_SLOTS = 2;
 
 });
 
@@ -477,6 +512,15 @@ function randomSpawnLevel() {
     return config_1.SPAWN_LEVELS[Math.floor(Math.random() * config_1.SPAWN_LEVELS.length)];
 }
 class GameState {
+    get previewCount() {
+        return Math.min(config_1.PREVIEW.max, config_1.PREVIEW.base + (this.hasTalent('ragdoll') ? 1 : 0));
+    }
+    get nextLevel() {
+        return this.queue[0] || 1;
+    }
+    get previewLevels() {
+        return this.queue.slice(0, this.previewCount);
+    }
     constructor(storage) {
         this.storage = storage;
         this.balls = [];
@@ -488,7 +532,22 @@ class GameState {
         this.stageStartScore = 0;
         this.status = 'ready';
         this.aimX = config_1.DESIGN_WIDTH / 2;
-        this.nextLevel = randomSpawnLevel();
+        this.queue = [];
+        this.combo = 0;
+        this.comboTimer = 0;
+        this.frenzyLeft = 0;
+        this.frenzyCount = 0;
+        this.items = { undo: 0, shake: 0, drum: 0 };
+        this.itemOpen = false;
+        this.shakeLeft = 0;
+        this.drumLeft = 0;
+        this.drumClock = 0;
+        this.roster = [];
+        this.talentOpen = false;
+        this.toastLine = '';
+        this.toastLeft = 0;
+        this.lastToast = '';
+        this.mergesSinceMint = 0;
         this.cooldown = 0;
         this.dangerTimer = 0;
         this.overLine = '';
@@ -511,11 +570,30 @@ class GameState {
         this.refillBudget = 0;
         this.refillTimer = 0;
         this.bestFlushed = 0;
+        this.undoSnapshot = null;
         this.best = storage.get('best') || 0;
         this.bestStage = storage.get('bestStage') || 1;
         for (let i = 0; i < this.catCounts.length; i++) {
             this.catCounts[i] = Math.min(config_1.CAT_CAP_PER_KIND, storage.get(`cat${i}`) || 0);
         }
+        this.loadRoster();
+        this.autoRoster();
+        this.refillQueue();
+        this.resetItems();
+    }
+    get comboWindow() {
+        return this.hasTalent('silver') ? 2.0 : config_1.COMBO.windowSec;
+    }
+    get dangerGrace() {
+        return config_1.RULES.dangerGraceSec + (this.hasTalent('siam') ? 0.8 : 0);
+    }
+    get scoreMul() {
+        let m = 1;
+        if (this.frenzyLeft > 0)
+            m *= config_1.COMBO.frenzyMul;
+        if (this.hasTalent('orange'))
+            m *= 1.15;
+        return m;
     }
     get cats() {
         return this.catCounts.reduce((a, b) => a + b, 0);
@@ -646,7 +724,28 @@ class GameState {
         this.dangerTimer = 0;
         this.shake = 0;
         this.aimX = config_1.DESIGN_WIDTH / 2;
-        this.nextLevel = randomSpawnLevel();
+        this.queue = [];
+        this.refillQueue();
+        this.combo = 0;
+        this.comboTimer = 0;
+        this.frenzyLeft = 0;
+        this.mergesSinceMint = 0;
+        this.itemOpen = false;
+        this.undoSnapshot = null;
+        this.resetItems();
+    }
+    refillQueue() {
+        while (this.queue.length < config_1.PREVIEW.max)
+            this.queue.push(randomSpawnLevel());
+    }
+    resetItems() {
+        this.items = {
+            undo: config_1.ITEMS.undoPerStage + (this.hasTalent('cow') ? 1 : 0),
+            shake: config_1.ITEMS.shakePerStage,
+            drum: config_1.ITEMS.drumPerStage,
+        };
+        this.shakeLeft = 0;
+        this.drumLeft = 0;
     }
     setAim(x) {
         const r = radiusOf(this.nextLevel);
@@ -656,7 +755,7 @@ class GameState {
         return config_1.RULES.dangerLineY + radiusOf(this.nextLevel) + config_1.LAYOUT.aimGap;
     }
     get canShoot() {
-        return this.status === 'playing' && this.cooldown <= 0;
+        return this.status === 'playing' && this.mode === 'merge' && this.cooldown <= 0;
     }
     shoot() {
         if (!this.canShoot)
@@ -665,10 +764,192 @@ class GameState {
         const r = radiusOf(level);
         const ball = (0, physics_1.createBall)(this.aimX, this.aimY, level, r);
         ball.vy = 60;
+        this.takeSnapshot();
         this.balls.push(ball);
         this.cooldown = config_1.RULES.dropCooldownSec;
-        this.nextLevel = randomSpawnLevel();
+        this.queue.shift();
+        this.refillQueue();
         return true;
+    }
+    takeSnapshot() {
+        this.undoSnapshot = {
+            balls: this.balls.map((b) => (Object.assign({}, b))),
+            score: this.score,
+            queue: this.queue.slice(),
+        };
+    }
+    undo() {
+        if (this.mode !== 'merge' || this.status !== 'playing')
+            return false;
+        if (this.items.undo <= 0 || !this.undoSnapshot)
+            return false;
+        this.items.undo -= 1;
+        this.balls = this.undoSnapshot.balls.map((b) => (Object.assign({}, b)));
+        this.score = this.undoSnapshot.score;
+        this.queue = this.undoSnapshot.queue.slice();
+        this.undoSnapshot = null;
+        this.combo = 0;
+        this.comboTimer = 0;
+        this.dangerTimer = 0;
+        this.toastLine = '撤回了一步';
+        return true;
+    }
+    useShake() {
+        if (this.mode !== 'merge' || this.status !== 'playing')
+            return false;
+        if (this.items.shake <= 0)
+            return false;
+        this.items.shake -= 1;
+        this.shakeLeft = config_1.ITEMS.shakeSec;
+        this.shake = Math.max(this.shake, 0.6);
+        this.toastLine = '震一震，说不定就合了';
+        return true;
+    }
+    useDrum() {
+        if (this.mode !== 'merge' || this.status !== 'playing')
+            return false;
+        if (this.items.drum <= 0)
+            return false;
+        this.items.drum -= 1;
+        this.drumLeft = config_1.ITEMS.drumSec;
+        this.drumClock = 0;
+        this.shake = Math.max(this.shake, 0.4);
+        for (const b of this.balls)
+            b.asleep = false;
+        this.toastLine = '滚筒转起来了';
+        return true;
+    }
+    applyShake(dt) {
+        const k = config_1.ITEMS.shakeImpulse * dt * 12;
+        for (const b of this.balls) {
+            b.asleep = false;
+            b.vx += (Math.random() * 2 - 1) * k;
+            b.vy -= Math.random() * k * 0.6;
+            let nearest = null;
+            let nd = 1e9;
+            for (const o of this.balls) {
+                if (o === b || o.level !== b.level)
+                    continue;
+                const d = Math.hypot(o.x - b.x, o.y - b.y);
+                if (d < nd) {
+                    nd = d;
+                    nearest = o;
+                }
+            }
+            if (nearest) {
+                const dx = nearest.x - b.x;
+                const dy = nearest.y - b.y;
+                const d = Math.max(1, Math.hypot(dx, dy));
+                b.vx += (dx / d) * config_1.ITEMS.shakePull * dt;
+                b.vy += (dy / d) * config_1.ITEMS.shakePull * dt;
+            }
+            b.omega = b.vx / b.r;
+        }
+        this.shake = Math.max(this.shake, 0.35);
+    }
+    applyDrum(dt) {
+        const cx = config_1.DESIGN_WIDTH / 2;
+        const cy = config_1.ITEMS.drumCenterY;
+        this.drumClock += dt;
+        const dir = Math.cos(this.drumClock * 3.2);
+        for (const b of this.balls) {
+            b.asleep = false;
+            const dx = b.x - cx;
+            const dy = b.y - cy;
+            const d = Math.max(1, Math.hypot(dx, dy));
+            const nx = dx / d;
+            const ny = dy / d;
+            const target = config_1.ITEMS.drumSpin * dir * Math.min(d, config_1.ITEMS.drumRadius);
+            const tvx = -ny * target;
+            const tvy = nx * target;
+            const blend = Math.min(1, dt * 6);
+            b.vx += (tvx - b.vx) * blend;
+            b.vy += (tvy - b.vy) * blend;
+            b.vx += nx * config_1.ITEMS.drumOutward * dt;
+            b.vy += ny * config_1.ITEMS.drumOutward * dt;
+            b.vx += (Math.random() * 2 - 1) * config_1.ITEMS.drumJitter * dt;
+            b.vy += (Math.random() * 2 - 1) * config_1.ITEMS.drumJitter * dt;
+            b.omega = (b.vx * -ny + b.vy * nx) / b.r;
+        }
+        this.shake = Math.max(this.shake, 0.25);
+    }
+    itemCount(kind) {
+        return this.items[kind];
+    }
+    addItem(kind) {
+        this.items[kind] += 1;
+        this.toastLine = '补了一个道具';
+    }
+    restartStage() {
+        if (this.status !== 'playing')
+            return false;
+        this.score = this.stageStartScore;
+        this.mode = 'merge';
+        this.clearBoard();
+        this.toastLine = `第 ${this.stage} 关，重来一次`;
+        return true;
+    }
+    toHome() {
+        this.stage = 1;
+        this.score = 0;
+        this.stageStartScore = 0;
+        this.mode = 'merge';
+        this.overLine = '';
+        this.clearBoard();
+        this.status = 'ready';
+    }
+    talentUnlocked(groupId) {
+        const g = config_1.TALENT_GROUPS.find((x) => x.id === groupId);
+        if (!g)
+            return false;
+        return g.members.some((i) => (this.catCounts[i] || 0) >= config_1.TALENT_UNLOCK_COUNT);
+    }
+    get unlockedTalents() {
+        return config_1.TALENT_GROUPS.filter((g) => this.talentUnlocked(g.id)).map((g) => g.id);
+    }
+    hasTalent(groupId) {
+        return this.roster.indexOf(groupId) >= 0;
+    }
+    toggleTalent(groupId) {
+        if (!this.talentUnlocked(groupId))
+            return;
+        const i = this.roster.indexOf(groupId);
+        if (i >= 0) {
+            this.roster.splice(i, 1);
+        }
+        else {
+            if (this.roster.length >= config_1.TALENT_SLOTS)
+                this.roster.shift();
+            this.roster.push(groupId);
+        }
+        this.saveRoster();
+    }
+    autoRoster() {
+        if (this.roster.length > 0)
+            return;
+        const scored = this.unlockedTalents.map((id) => {
+            const g = config_1.TALENT_GROUPS.find((x) => x.id === id);
+            const best = Math.max(...g.members.map((i) => this.catCounts[i] || 0));
+            return { id, best };
+        });
+        scored.sort((a, b) => b.best - a.best);
+        this.roster = scored.slice(0, config_1.TALENT_SLOTS).map((x) => x.id);
+        this.saveRoster();
+    }
+    saveRoster() {
+        for (let i = 0; i < config_1.TALENT_SLOTS; i++) {
+            const id = this.roster[i];
+            const idx = id ? config_1.TALENT_GROUPS.findIndex((g) => g.id === id) + 1 : 0;
+            this.storage.set(`tal${i}`, idx);
+        }
+    }
+    loadRoster() {
+        this.roster = [];
+        for (let i = 0; i < config_1.TALENT_SLOTS; i++) {
+            const idx = this.storage.get(`tal${i}`) || 0;
+            if (idx > 0 && config_1.TALENT_GROUPS[idx - 1])
+                this.roster.push(config_1.TALENT_GROUPS[idx - 1].id);
+        }
     }
     update(dtSec) {
         const events = { merges: [], popped: 0, scoreGained: 0, gameOver: false, stageClear: false, shot: false, catReward: false, catFull: false };
@@ -678,6 +959,19 @@ class GameState {
             this.shake = Math.max(0, this.shake - dtSec * 3);
         if (this.catFlash > 0)
             this.catFlash = Math.max(0, this.catFlash - dtSec);
+        if (this.comboTimer > 0) {
+            this.comboTimer = Math.max(0, this.comboTimer - dtSec);
+            if (this.comboTimer === 0)
+                this.combo = 0;
+        }
+        if (this.frenzyLeft > 0)
+            this.frenzyLeft = Math.max(0, this.frenzyLeft - dtSec);
+        if (this.toastLine !== this.lastToast) {
+            this.lastToast = this.toastLine;
+            this.toastLeft = 1.8;
+        }
+        if (this.toastLeft > 0)
+            this.toastLeft = Math.max(0, this.toastLeft - dtSec);
         if (this.status !== 'playing') {
             this.updateParticles(dtSec);
             return events;
@@ -687,10 +981,31 @@ class GameState {
             this.updateParticles(dtSec);
             return events;
         }
+        if (this.shakeLeft > 0) {
+            this.shakeLeft = Math.max(0, this.shakeLeft - dtSec);
+            this.applyShake(dtSec);
+        }
+        if (this.drumLeft > 0) {
+            this.drumLeft = Math.max(0, this.drumLeft - dtSec);
+            this.applyDrum(dtSec);
+        }
         const merges = (0, physics_1.stepWorld)(this.balls, W, dtSec, radiusOf, config_1.MAX_LEVEL);
         if (merges.length > 0) {
             for (const m of merges) {
-                const gained = m.score;
+                if (this.comboTimer > 0) {
+                    this.combo = Math.min(config_1.COMBO.maxCombo, this.combo + 1);
+                }
+                else {
+                    this.combo = 1;
+                }
+                this.comboTimer = this.comboWindow;
+                if (this.combo >= config_1.COMBO.trigger && this.frenzyLeft <= 0) {
+                    this.frenzyLeft = config_1.COMBO.frenzySec;
+                    this.frenzyCount += 1;
+                    this.toastLine = '猫爪时间！得分 ×1.5';
+                }
+                const comboBonus = (this.combo - 1) * config_1.COMBO.perCombo;
+                const gained = Math.round(m.score * this.scoreMul) + comboBonus;
                 this.score += gained;
                 events.scoreGained += gained;
                 if (m.newLevel === config_1.MAX_LEVEL) {
@@ -702,6 +1017,15 @@ class GameState {
                     else {
                         events.catFull = true;
                     }
+                }
+                if (m.burst && this.hasTalent('tortoise')) {
+                    if (this.grantCat() >= 0)
+                        this.catFlash = 1.2;
+                }
+                this.mergesSinceMint += 1;
+                if (this.hasTalent('mint') && this.mergesSinceMint >= 10) {
+                    this.mergesSinceMint = 0;
+                    this.dropBonusBall(3);
                 }
                 if (m.burst) {
                     this.spawnBurst(m.x, m.y, '#FFD166', m.level * 2);
@@ -718,6 +1042,10 @@ class GameState {
         if (this.stageProgress >= this.target) {
             this.status = 'stageClear';
             events.stageClear = true;
+            if (this.hasTalent('cream') && this.grantCat() >= 0) {
+                events.catReward = true;
+                this.catFlash = 1.2;
+            }
             this.checkBest();
             this.updateParticles(dtSec);
             return events;
@@ -731,7 +1059,7 @@ class GameState {
         }
         if (violating) {
             this.dangerTimer += dtSec;
-            if (this.dangerTimer >= config_1.RULES.dangerGraceSec) {
+            if (this.dangerTimer >= this.dangerGrace) {
                 this.status = 'over';
                 this.overLine = (0, config_1.pickOverLine)();
                 events.gameOver = true;
@@ -838,6 +1166,14 @@ class GameState {
         this.checkBest();
         return n;
     }
+    dropBonusBall(level) {
+        const r = radiusOf(level);
+        const x = r + Math.random() * (config_1.DESIGN_WIDTH - r * 2);
+        const ball = (0, physics_1.createBall)(x, config_1.RULES.dangerLineY + r + config_1.LAYOUT.aimGap, level, r);
+        ball.vy = 60;
+        this.balls.push(ball);
+        this.toastLine = '薄荷系：掉了一个三级球';
+    }
     updateParticles(dt) {
         for (let i = this.particles.length - 1; i >= 0; i--) {
             const p = this.particles[i];
@@ -881,6 +1217,7 @@ const config_1 = require("./config");
 const layout_1 = require("./core/layout");
 const state_1 = require("./core/state");
 const renderer_1 = require("./render/renderer");
+const config_2 = require("./config");
 const adapter_1 = require("./platform/adapter");
 const info = (0, adapter_1.getWindowInfo)();
 const canvas = (0, adapter_1.createCanvas)();
@@ -913,6 +1250,23 @@ if (savedCat) {
     (0, adapter_1.loadImage)(savedCat).then((img) => {
         if (img)
             state.userCatImage = img;
+    });
+}
+const AD_UNIT_ITEM = '';
+function adRefill(kind) {
+    if (!AD_UNIT_ITEM) {
+        state.addItem(kind);
+        (0, adapter_1.toast)('广告位还没开通，先送你一次');
+        return;
+    }
+    (0, adapter_1.showRewardedAd)(AD_UNIT_ITEM).then((ok) => {
+        if (ok) {
+            state.addItem(kind);
+            (0, adapter_1.toast)('+1，继续');
+        }
+        else {
+            (0, adapter_1.toast)('广告没看完，没领到');
+        }
     });
 }
 function changeCatPhoto() {
@@ -951,6 +1305,56 @@ function changeCatPhoto() {
         }
         return;
     }
+    if (state.talentOpen) {
+        const card = (0, renderer_1.hitTalentCard)(p.x, p.y);
+        if (card >= 0) {
+            state.toggleTalent(config_2.TALENT_GROUPS[card].id);
+        }
+        else if ((0, renderer_1.hitTalentClose)(p.x, p.y)) {
+            state.talentOpen = false;
+        }
+        return;
+    }
+    if (state.itemOpen) {
+        const row = (0, renderer_1.hitItemRow)(p.x, p.y);
+        const kinds = ['shake', 'undo', 'drum'];
+        if (row >= 0) {
+            const kind = kinds[row];
+            if (state.itemCount(kind) <= 0) {
+                adRefill(kind);
+            }
+            else if (kind === 'shake') {
+                if (state.useShake())
+                    state.itemOpen = false;
+            }
+            else if (kind === 'undo') {
+                if (state.undo()) {
+                    state.itemOpen = false;
+                }
+                else {
+                    (0, adapter_1.toast)('这一步还没落下球，撤不了');
+                }
+            }
+            else if (state.useDrum()) {
+                state.itemOpen = false;
+            }
+            return;
+        }
+        if ((0, renderer_1.hitStageRestart)(p.x, p.y)) {
+            state.itemOpen = false;
+            state.restartStage();
+            return;
+        }
+        if ((0, renderer_1.hitStageHome)(p.x, p.y)) {
+            state.itemOpen = false;
+            state.toHome();
+            return;
+        }
+        if ((0, renderer_1.hitItemClose)(p.x, p.y)) {
+            state.itemOpen = false;
+        }
+        return;
+    }
     if (state.cats > 0 && (0, renderer_1.hitCatChip)(p.x, p.y)) {
         state.catHouseOpen = true;
         return;
@@ -963,6 +1367,10 @@ function changeCatPhoto() {
         if ((0, renderer_1.hitReadyCatHouse)(p.x, p.y)) {
             state.catHousePage = 0;
             state.catHouseOpen = true;
+            return;
+        }
+        if ((0, renderer_1.hitReadyTalents)(p.x, p.y)) {
+            state.talentOpen = true;
         }
         return;
     }
@@ -979,6 +1387,10 @@ function changeCatPhoto() {
     if (state.mode === 'clear') {
         dragging = true;
         state.extendChainAt(p.x, p.y);
+        return;
+    }
+    if ((0, renderer_1.hitItemChip)(p.x, p.y)) {
+        state.itemOpen = true;
         return;
     }
     dragging = true;
@@ -1020,7 +1432,7 @@ const raf = typeof canvas.requestAnimationFrame === 'function'
 function loop(ts) {
     const dt = lastTs === 0 ? 0.016 : Math.min((ts - lastTs) / 1000, 0.05);
     lastTs = ts;
-    const ev = state.catHouseOpen
+    const ev = state.catHouseOpen || state.talentOpen || state.itemOpen
         ? { merges: [], scoreGained: 0, gameOver: false, stageClear: false, shot: false, catReward: false, catFull: false }
         : state.update(dt);
     if (ev.merges.length > 0 && config_1.FEEDBACK.vibrate)
@@ -1244,13 +1656,21 @@ function showRewardedAd(adUnitId) {
 __def("render/renderer.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.hitCatHouseNext = exports.hitCatHousePrev = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = void 0;
+exports.TALENT_PANEL = exports.ITEM_PANEL = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = void 0;
 exports.hitCatChip = hitCatChip;
 exports.render = render;
 exports.hitReadyCatHouse = hitReadyCatHouse;
 exports.hitCatHouseClose = hitCatHouseClose;
 exports.hitCatHouseUpload = hitCatHouseUpload;
 exports.hitStartButton = hitStartButton;
+exports.hitItemChip = hitItemChip;
+exports.hitItemRow = hitItemRow;
+exports.hitStageRestart = hitStageRestart;
+exports.hitStageHome = hitStageHome;
+exports.hitItemClose = hitItemClose;
+exports.hitTalentCard = hitTalentCard;
+exports.hitTalentClose = hitTalentClose;
+exports.hitReadyTalents = hitReadyTalents;
 const config_1 = require("../config");
 const state_1 = require("../core/state");
 function drawBall(ctx, x, y, r, color, alpha = 1, angle = 0) {
@@ -1328,12 +1748,35 @@ function drawHud(ctx, s) {
     ctx.fillStyle = mute;
     ctx.font = '11px -apple-system, sans-serif';
     ctx.fillText(`最高 ${s.best}`, 24, 78);
+    const preview = s.previewLevels;
     ctx.textAlign = 'center';
     ctx.fillStyle = mute;
     ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText('下一个', config_1.DESIGN_WIDTH / 2, 30);
-    const nr = Math.min((0, state_1.radiusOf)(s.nextLevel), 18);
-    drawBall(ctx, config_1.DESIGN_WIDTH / 2, 56, nr, config_1.LEVELS[Math.min(s.nextLevel, config_1.MAX_LEVEL)].color, 1, 0);
+    ctx.fillText(preview.length > 1 ? `后面 ${preview.length} 个` : '下一个', config_1.DESIGN_WIDTH / 2, 30);
+    const gapX = 40;
+    const startX = config_1.DESIGN_WIDTH / 2 - ((preview.length - 1) * gapX) / 2;
+    for (let i = 0; i < preview.length; i++) {
+        const rv = (0, state_1.radiusOf)(preview[i]);
+        const shown = 8 + ((rv - 16) / (148 - 16)) * 10;
+        drawBall(ctx, startX + i * gapX, 58, shown, config_1.LEVELS[Math.min(preview[i], config_1.MAX_LEVEL)].color, i === 0 ? 1 : 0.75, 0);
+    }
+    roundRect(ctx, 92, 64, 52, 26, 13);
+    ctx.fillStyle = 'rgba(251,146,60,0.18)';
+    ctx.fill();
+    ctx.save();
+    ctx.strokeStyle = '#EF6C3F';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(103, 77, 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(103, 77, 3, 0.4, Math.PI * 1.4);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#EF6C3F';
+    ctx.font = 'bold 11px -apple-system, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('道具', 113, 81);
     ctx.textAlign = 'right';
     ctx.fillStyle = mute;
     ctx.font = '11px -apple-system, sans-serif';
@@ -1551,6 +1994,8 @@ function render(ctx, s) {
         drawBall(ctx, s.aimX, y, r, config_1.LEVELS[Math.min(s.nextLevel, config_1.MAX_LEVEL)].color, s.canShoot ? 1 : 0.45, 0);
     }
     drawHud(ctx, s);
+    if (s.status === 'playing' || s.status === 'stageClear')
+        drawComboAndToast(ctx, s);
     ctx.restore();
     if (s.status === 'ready' || s.status === 'stageClear' || s.status === 'over') {
         ctx.save();
@@ -1624,11 +2069,43 @@ function render(ctx, s) {
             ctx.fillStyle = '#5B4B48';
             ctx.font = 'bold 15px -apple-system, sans-serif';
             ctx.fillText(`我的猫舍 ${s.cats}/${s.catCap}`, config_1.DESIGN_WIDTH / 2, cy + ch / 2 + 1);
+            const ty = config_1.DESIGN_HEIGHT / 2 + 146;
+            roundRect(ctx, (config_1.DESIGN_WIDTH - 168) / 2, ty, 168, 44, 22);
+            ctx.fillStyle = 'rgba(91,75,72,0.09)';
+            ctx.fill();
+            ctx.fillStyle = '#5B4B48';
+            ctx.font = 'bold 15px -apple-system, sans-serif';
+            const un = s.unlockedTalents.length;
+            ctx.fillText(`天赋 ${s.roster.length}/${config_1.TALENT_SLOTS} · 解锁 ${un}/8`, config_1.DESIGN_WIDTH / 2, ty + 22 + 1);
+            if (s.roster.length > 0) {
+                const names = s.roster
+                    .map((id) => config_1.TALENT_GROUPS.find((g) => g.id === id))
+                    .filter((g) => !!g)
+                    .map((g) => `${g.short}：${g.desc}`)
+                    .join('   ·   ');
+                ctx.fillStyle = 'rgba(91,75,72,0.55)';
+                ctx.font = '11px -apple-system, sans-serif';
+                ctx.fillText(names, config_1.DESIGN_WIDTH / 2, ty + 66);
+            }
+        }
+        else if (s.roster.length > 0) {
+            const names = s.roster
+                .map((id) => config_1.TALENT_GROUPS.find((g) => g.id === id))
+                .filter((g) => !!g)
+                .map((g) => g.short)
+                .join(' · ');
+            ctx.fillStyle = 'rgba(91,75,72,0.45)';
+            ctx.font = '11px -apple-system, sans-serif';
+            ctx.fillText(`上阵天赋：${names}`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 + 96);
         }
         ctx.restore();
     }
     if (s.catHouseOpen)
         drawCatHouse(ctx, s);
+    if (s.itemOpen)
+        drawItemPopover(ctx, s);
+    if (s.talentOpen)
+        drawTalentPanel(ctx, s);
 }
 function hitReadyCatHouse(x, y) {
     const cw = 168;
@@ -1795,6 +2272,267 @@ function hitStartButton(x, y, wide = false) {
     const bx = (config_1.DESIGN_WIDTH - bw) / 2;
     const by = config_1.DESIGN_HEIGHT / 2 + 30;
     return x >= bx && x <= bx + bw && y >= by && y <= by + bh;
+}
+function drawComboAndToast(ctx, s) {
+    const cy = config_1.LAYOUT.hudHeight + 20;
+    const frenzy = s.frenzyLeft > 0;
+    if (frenzy || s.combo >= 2) {
+        const label = frenzy ? `猫爪时间 ${s.frenzyLeft.toFixed(1)}s` : `连击 ×${s.combo}`;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 12px -apple-system, sans-serif';
+        const w = Math.max(86, ctx.measureText(label).width + 24);
+        roundRect(ctx, config_1.DESIGN_WIDTH / 2 - w / 2, cy - 11, w, 22, 11);
+        ctx.fillStyle = frenzy ? 'rgba(251,146,60,0.92)' : 'rgba(255,255,255,0.86)';
+        ctx.fill();
+        ctx.fillStyle = frenzy ? '#fff' : '#EF6C3F';
+        ctx.fillText(label, config_1.DESIGN_WIDTH / 2, cy + 1);
+        if (!frenzy && s.combo >= 2) {
+            const ratio = s.comboWindow > 0 ? Math.max(0, s.comboTimer / s.comboWindow) : 0;
+            roundRect(ctx, config_1.DESIGN_WIDTH / 2 - w / 2 + 6, cy + 13, (w - 12) * ratio, 3, 2);
+            ctx.fillStyle = 'rgba(251,146,60,0.75)';
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+    if (s.toastLeft > 0 && s.toastLine) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, s.toastLeft);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 15px -apple-system, sans-serif';
+        const y = 300;
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.strokeText(s.toastLine, config_1.DESIGN_WIDTH / 2, y);
+        ctx.fillStyle = '#EF6C3F';
+        ctx.fillText(s.toastLine, config_1.DESIGN_WIDTH / 2, y);
+        ctx.restore();
+    }
+}
+exports.ITEM_PANEL = {
+    w: 300,
+    h: 336,
+    top: 176,
+    rowTop: 232,
+    rowH: 50,
+    rowGap: 8,
+    actY: 400,
+    actH: 36,
+    closeY: 446,
+    closeH: 36,
+};
+function drawItemIcon(ctx, kind, cx, cy, color) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (kind === 'shake') {
+        roundRect(ctx, cx - 7, cy - 11, 14, 22, 3);
+        ctx.stroke();
+        for (const dir of [-1, 1]) {
+            ctx.beginPath();
+            ctx.arc(cx + dir * 9, cy, 5, dir < 0 ? Math.PI * 0.62 : -Math.PI * 0.38, dir < 0 ? Math.PI * 1.38 : Math.PI * 0.38);
+            ctx.stroke();
+        }
+    }
+    else if (kind === 'undo') {
+        ctx.beginPath();
+        ctx.moveTo(cx - 4, cy - 6);
+        ctx.lineTo(cx - 10, cy);
+        ctx.lineTo(cx - 4, cy + 6);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 8, Math.PI * 0.85, Math.PI * 1.95);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx + 8, cy);
+        ctx.lineTo(cx + 8, cy + 6);
+        ctx.stroke();
+    }
+    else {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5, 0.3, Math.PI * 1.2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 2, Math.PI * 1.3, Math.PI * 2.2);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+function drawItemPopover(ctx, s) {
+    const P = exports.ITEM_PANEL;
+    ctx.save();
+    ctx.fillStyle = 'rgba(60,40,36,0.28)';
+    ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+    const x = (config_1.DESIGN_WIDTH - P.w) / 2;
+    roundRect(ctx, x, P.top, P.w, P.h, 18);
+    ctx.fillStyle = '#FFF7F2';
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#5B4B48';
+    ctx.font = 'bold 17px -apple-system, sans-serif';
+    ctx.fillText('道具', x + 20, P.top + 34);
+    ctx.fillStyle = 'rgba(91,75,72,0.5)';
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.fillText('每关各 1 次，用完能看广告 +1', x + 62, P.top + 33);
+    const rows = [
+        { key: 'shake', name: '震动', desc: '画面轻抖，球全被抖得乱撞' },
+        { key: 'undo', name: '回退', desc: '倒退回去一颗球，分数一起退' },
+        { key: 'drum', name: '滚筒', desc: '所有球绕圈滚，边滚边合' },
+    ];
+    for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const ry = P.rowTop + i * (P.rowH + P.rowGap);
+        const left = s.itemCount(r.key);
+        const on = left > 0;
+        roundRect(ctx, x + 16, ry, P.w - 32, P.rowH, 12);
+        ctx.fillStyle = on ? 'rgba(251,146,60,0.14)' : 'rgba(91,75,72,0.06)';
+        ctx.fill();
+        drawItemIcon(ctx, r.key, x + 32, ry + P.rowH / 2, on ? '#EF6C3F' : 'rgba(91,75,72,0.3)');
+        ctx.textAlign = 'left';
+        ctx.fillStyle = on ? '#5B4B48' : 'rgba(91,75,72,0.35)';
+        ctx.font = 'bold 15px -apple-system, sans-serif';
+        ctx.fillText(r.name, x + 56, ry + 22);
+        ctx.fillStyle = on ? 'rgba(91,75,72,0.6)' : 'rgba(91,75,72,0.3)';
+        ctx.font = '11px -apple-system, sans-serif';
+        ctx.fillText(r.desc, x + 56, ry + 40);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = on ? '#EF6C3F' : 'rgba(91,75,72,0.35)';
+        ctx.font = 'bold 14px -apple-system, sans-serif';
+        ctx.fillText(on ? `剩 ${left}` : '看广告 +1', x + P.w - 32, ry + P.rowH / 2 + 5);
+    }
+    const bw = 130;
+    const items = [{ text: '重开本关' }, { text: '返回主页' }];
+    for (let i = 0; i < items.length; i++) {
+        const bx = x + 16 + i * (bw + 8);
+        roundRect(ctx, bx, P.actY, bw, P.actH, 18);
+        ctx.fillStyle = 'rgba(91,75,72,0.09)';
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#5B4B48';
+        ctx.font = 'bold 14px -apple-system, sans-serif';
+        ctx.fillText(items[i].text, bx + bw / 2, P.actY + 23);
+    }
+    roundRect(ctx, x + 16, P.closeY, P.w - 32, P.closeH, 18);
+    ctx.fillStyle = 'rgba(91,75,72,0.05)';
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(91,75,72,0.75)';
+    ctx.font = 'bold 14px -apple-system, sans-serif';
+    ctx.fillText('收起', config_1.DESIGN_WIDTH / 2, P.closeY + 23);
+    ctx.restore();
+}
+function hitItemChip(x, y) {
+    return x >= 94 && x <= 144 && y >= 64 && y <= 90;
+}
+function hitItemRow(x, y) {
+    const P = exports.ITEM_PANEL;
+    const left = (config_1.DESIGN_WIDTH - P.w) / 2 + 16;
+    if (x < left || x > left + P.w - 32)
+        return -1;
+    for (let i = 0; i < 3; i++) {
+        const ry = P.rowTop + i * (P.rowH + P.rowGap);
+        if (y >= ry && y <= ry + P.rowH)
+            return i;
+    }
+    return -1;
+}
+function hitStageRestart(x, y) {
+    const P = exports.ITEM_PANEL;
+    const bx = (config_1.DESIGN_WIDTH - P.w) / 2 + 16;
+    return x >= bx && x <= bx + 130 && y >= P.actY && y <= P.actY + P.actH;
+}
+function hitStageHome(x, y) {
+    const P = exports.ITEM_PANEL;
+    const bx = (config_1.DESIGN_WIDTH - P.w) / 2 + 16 + 138;
+    return x >= bx && x <= bx + 130 && y >= P.actY && y <= P.actY + P.actH;
+}
+function hitItemClose(x, y) {
+    const P = exports.ITEM_PANEL;
+    const left = (config_1.DESIGN_WIDTH - P.w) / 2 + 16;
+    return x >= left && x <= left + P.w - 32 && y >= P.closeY && y <= P.closeY + P.closeH;
+}
+exports.TALENT_PANEL = { w: 330, h: 470, top: 90, cardW: 146, cardH: 76, colX: [26, 183], rowY: [58, 142, 226, 310], closeY: 486, closeH: 34 };
+function drawTalentPanel(ctx, s) {
+    const P = exports.TALENT_PANEL;
+    ctx.save();
+    ctx.fillStyle = 'rgba(60,40,36,0.32)';
+    ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+    const x = (config_1.DESIGN_WIDTH - P.w) / 2;
+    roundRect(ctx, x, P.top, P.w, P.h, 18);
+    ctx.fillStyle = '#FFF7F2';
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#5B4B48';
+    ctx.font = 'bold 17px -apple-system, sans-serif';
+    ctx.fillText('天赋', x + 20, P.top + 34);
+    ctx.fillStyle = 'rgba(91,75,72,0.5)';
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.fillText(`挑 ${config_1.TALENT_SLOTS} 组上阵 · 组内收集满 3 只解锁`, x + 58, P.top + 33);
+    for (let i = 0; i < config_1.TALENT_GROUPS.length; i++) {
+        const g = config_1.TALENT_GROUPS[i];
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const cx = x + P.colX[col];
+        const cy = P.top + P.rowY[row];
+        const unlocked = s.talentUnlocked(g.id);
+        const picked = s.hasTalent(g.id);
+        roundRect(ctx, cx, cy, P.cardW, P.cardH, 12);
+        ctx.fillStyle = picked ? 'rgba(251,146,60,0.20)' : unlocked ? 'rgba(91,75,72,0.06)' : 'rgba(91,75,72,0.04)';
+        ctx.fill();
+        if (picked) {
+            ctx.strokeStyle = '#FB923C';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+        ctx.textAlign = 'left';
+        ctx.fillStyle = unlocked ? '#5B4B48' : 'rgba(91,75,72,0.35)';
+        ctx.font = 'bold 13px -apple-system, sans-serif';
+        ctx.fillText(g.name, cx + 12, cy + 21);
+        ctx.fillStyle = unlocked ? 'rgba(91,75,72,0.6)' : 'rgba(91,75,72,0.28)';
+        ctx.font = '10px -apple-system, sans-serif';
+        ctx.fillText(g.desc, cx + 12, cy + 39, P.cardW - 24);
+        const best = Math.max.apply(null, g.members.map((m) => s.catCounts[m] || 0));
+        ctx.fillStyle = unlocked ? '#EF6C3F' : 'rgba(91,75,72,0.35)';
+        ctx.font = '10px -apple-system, sans-serif';
+        ctx.fillText(unlocked ? (picked ? '已上阵' : '可上阵') : `还差 ${Math.max(0, 3 - best)} 只`, cx + 12, cy + 64);
+    }
+    roundRect(ctx, x + 16, P.closeY, P.w - 32, P.closeH, 18);
+    ctx.fillStyle = 'rgba(91,75,72,0.09)';
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#5B4B48';
+    ctx.font = 'bold 14px -apple-system, sans-serif';
+    ctx.fillText('收起', config_1.DESIGN_WIDTH / 2, P.closeY + 23);
+    ctx.restore();
+}
+function hitTalentCard(x, y) {
+    const P = exports.TALENT_PANEL;
+    const ox = (config_1.DESIGN_WIDTH - P.w) / 2;
+    for (let i = 0; i < config_1.TALENT_GROUPS.length; i++) {
+        const cx = ox + P.colX[i % 2];
+        const cy = P.top + P.rowY[Math.floor(i / 2)];
+        if (x >= cx && x <= cx + P.cardW && y >= cy && y <= cy + P.cardH)
+            return i;
+    }
+    return -1;
+}
+function hitTalentClose(x, y) {
+    const P = exports.TALENT_PANEL;
+    const ox = (config_1.DESIGN_WIDTH - P.w) / 2;
+    return x >= ox + 16 && x <= ox + P.w - 16 && y >= P.closeY && y <= P.closeY + P.closeH;
+}
+function hitReadyTalents(x, y) {
+    const ty = config_1.DESIGN_HEIGHT / 2 + 146;
+    return x >= (config_1.DESIGN_WIDTH - 168) / 2 && x <= (config_1.DESIGN_WIDTH + 168) / 2 && y >= ty && y <= ty + 44;
 }
 
 });
