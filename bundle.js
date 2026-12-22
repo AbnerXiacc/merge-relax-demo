@@ -36,9 +36,10 @@
 __def("config.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.FEEDBACK = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.SHARE_TITLES = exports.FEEDBACK = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
 exports.stageTarget = stageTarget;
 exports.pickOverLine = pickOverLine;
+exports.shareTitle = shareTitle;
 exports.scoreOfLevel = scoreOfLevel;
 exports.DESIGN_WIDTH = 375;
 exports.DESIGN_HEIGHT = 667;
@@ -104,6 +105,17 @@ function pickOverLine() {
 exports.FEEDBACK = {
     vibrate: false,
 };
+exports.SHARE_TITLES = [
+    (score, _best, stage) => `我打到第 ${stage} 关，${score} 分，你能过几关`,
+    (_score, best, _stage) => `合成解压球：历史最高 ${best} 分，来超越我`,
+    (_score, _best, stage) => `这游戏看着简单，我卡在第 ${stage} 关了`,
+    (_score, best, _stage) => `滑一下、松手、球落下，我玩了半小时才 ${best} 分`,
+    (_score, _best, _stage) => `两个一样的球撞一起就升级，试试你能到第几关`,
+];
+function shareTitle(score, best, stage) {
+    const i = Math.floor(Math.random() * exports.SHARE_TITLES.length);
+    return exports.SHARE_TITLES[i](score, best, stage);
+}
 function scoreOfLevel(level) {
     return level * 10;
 }
@@ -357,6 +369,7 @@ class GameState {
         this.cooldown = 0;
         this.dangerTimer = 0;
         this.overLine = '';
+        this.inviteBest = 0;
         this.shake = 0;
         this.bestFlushed = 0;
         this.best = storage.get('best') || 0;
@@ -553,7 +566,10 @@ let dbgLast = '-';
 function toDesign(x, y) {
     return (0, layout_1.screenToDesign)(x, y, vp);
 }
-(0, adapter_1.enableShareMenu)('我合成了 8 级南瓜，来试试你能合到几级？');
+const launchBest = parseInt((0, adapter_1.getLaunchQuery)().b || '', 10);
+if (Number.isFinite(launchBest) && launchBest > 0)
+    state.inviteBest = launchBest;
+(0, adapter_1.enableShareMenu)(() => (0, config_1.shareTitle)(state.score, state.best, state.stage), 'assets/share.png', () => `b=${state.best}`);
 (0, adapter_1.onTouchStart)((cx, cy) => {
     const p = toDesign(cx, cy);
     dbgStart++;
@@ -606,9 +622,6 @@ function loop(ts) {
     const ev = state.update(dt);
     if (ev.merges.length > 0 && config_1.FEEDBACK.vibrate)
         (0, adapter_1.vibrate)();
-    if (ev.gameOver) {
-        (0, adapter_1.share)({ title: `我拿了 ${state.score} 分，最高 ${state.best}，来挑战我` });
-    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(drawK, 0, 0, drawK, 0, offsetY * drawK);
@@ -648,6 +661,7 @@ exports.storageGet = storageGet;
 exports.storageSet = storageSet;
 exports.share = share;
 exports.enableShareMenu = enableShareMenu;
+exports.getLaunchQuery = getLaunchQuery;
 exports.showRewardedAd = showRewardedAd;
 function getWindowInfo() {
     if (typeof wx !== 'undefined' && wx.getWindowInfo) {
@@ -713,13 +727,24 @@ function share(opts) {
         return;
     wx.shareAppMessage({ title: opts.title, imageUrl: opts.imageUrl });
 }
-function enableShareMenu(title) {
+function enableShareMenu(title, imageUrl = 'assets/share.png', query = () => '') {
     if (typeof wx === 'undefined')
         return;
     if (wx.showShareMenu)
         wx.showShareMenu({ withShareTicket: true });
-    if (wx.onShareAppMessage)
-        wx.onShareAppMessage(() => ({ title }));
+    if (wx.onShareAppMessage) {
+        wx.onShareAppMessage(() => ({ title: title(), imageUrl, query: query() }));
+    }
+}
+function getLaunchQuery() {
+    try {
+        if (typeof wx !== 'undefined' && wx.getLaunchOptionsSync) {
+            return wx.getLaunchOptionsSync().query || {};
+        }
+    }
+    catch (_a) {
+    }
+    return {};
 }
 function showRewardedAd(adUnitId) {
     return new Promise((resolve) => {
@@ -922,6 +947,11 @@ function render(ctx, s) {
         else {
             ctx.fillText('点住左右拖动瞄准，松手落球', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 52);
             ctx.fillText('两个相同的球撞在一起就会升级', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 26);
+            if (s.inviteBest > 0) {
+                ctx.fillStyle = '#FB923C';
+                ctx.font = 'bold 13px -apple-system, sans-serif';
+                ctx.fillText(`朋友最高 ${s.inviteBest} 分，超过他`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 2);
+            }
         }
         const bw = s.status === 'over' ? 214 : 168;
         const bh = 50;
