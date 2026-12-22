@@ -110,7 +110,7 @@ exports.FEEDBACK = {
 };
 exports.SHARE_TITLES = [
     (score, _best, stage) => `我打到第 ${stage} 关，${score} 分，你能过几关`,
-    (_score, best, _stage) => `合成解压球：历史最高 ${best} 分，来超越我`,
+    (_score, best, _stage) => `合成大肥猫：历史最高 ${best} 分，来超越我`,
     (_score, _best, stage) => `这游戏看着简单，我卡在第 ${stage} 关了`,
     (_score, best, _stage) => `滑一下、松手、球落下，我玩了半小时才 ${best} 分`,
     (_score, _best, _stage) => `两个一样的球撞一起就升级，试试你能到第几关`,
@@ -956,7 +956,7 @@ function render(ctx, s) {
         ctx.textAlign = 'center';
         ctx.fillStyle = '#5B4B48';
         ctx.font = 'bold 26px -apple-system, sans-serif';
-        const title = s.status === 'ready' ? '合成解压球' : s.status === 'stageClear' ? `第 ${s.stage} 关通过` : '没过关，再来';
+        const title = s.status === 'ready' ? '合成大肥猫' : s.status === 'stageClear' ? `第 ${s.stage} 关通过` : '没过关，再来';
         ctx.fillText(title, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 90);
         ctx.font = '14px -apple-system, sans-serif';
         ctx.fillStyle = 'rgba(91,75,72,0.7)';
