@@ -36,7 +36,7 @@
 __def("config.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SHARE_TITLES = exports.FEEDBACK = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.SHARE_TITLES = exports.FEEDBACK = exports.CAT_REWARD_KEY = exports.CAT_COLORS = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
 exports.stageTarget = stageTarget;
 exports.pickOverLine = pickOverLine;
 exports.shareTitle = shareTitle;
@@ -45,13 +45,13 @@ exports.DESIGN_WIDTH = 375;
 exports.DESIGN_HEIGHT = 667;
 exports.LEVELS = [
     { r: 0, color: '#FFFFFF', name: '空' },
-    { r: 16, color: '#FFB3C1', name: '樱桃' },
-    { r: 23, color: '#FFD6A5', name: '杏子' },
-    { r: 34, color: '#FFF3B0', name: '柠檬' },
-    { r: 49, color: '#B7E4C7', name: '青提' },
-    { r: 71, color: '#A0D2EB', name: '蓝莓' },
-    { r: 103, color: '#C7B9FF', name: '葡萄' },
-    { r: 148, color: '#F7B267', name: '芒果' },
+    { r: 16, color: '#FFD9C7', name: '小奶猫' },
+    { r: 23, color: '#F6D6E4', name: '布偶猫' },
+    { r: 34, color: '#FFE9AE', name: '三花猫' },
+    { r: 49, color: '#BBD5E8', name: '蓝猫' },
+    { r: 71, color: '#FFC08A', name: '橘猫' },
+    { r: 103, color: '#C9B8F2', name: '大胖猫' },
+    { r: 148, color: '#F79A7A', name: '大肥猫' },
 ];
 exports.MAX_LEVEL = exports.LEVELS.length - 1;
 exports.SPAWN_LEVELS = [1, 1, 2, 2, 3];
@@ -105,6 +105,15 @@ exports.OVER_LINES = [
 function pickOverLine() {
     return exports.OVER_LINES[Math.floor(Math.random() * exports.OVER_LINES.length)];
 }
+exports.CAT_COLORS = [
+    { body: '#FFE0C8', ear: '#FFC6A5' },
+    { body: '#F8DCE6', ear: '#EFA6BE' },
+    { body: '#FFEFC2', ear: '#F5CE7E' },
+    { body: '#CFE0EE', ear: '#9DBFD6' },
+    { body: '#FFD3A8', ear: '#F5A867' },
+    { body: '#DCD0F5', ear: '#B3A0E8' },
+];
+exports.CAT_REWARD_KEY = 'cats';
 exports.FEEDBACK = {
     vibrate: false,
 };
@@ -394,10 +403,15 @@ class GameState {
         this.dangerTimer = 0;
         this.overLine = '';
         this.inviteBest = 0;
+        this.cats = 0;
+        this.catVariant = 0;
+        this.userCatImage = null;
+        this.catFlash = 0;
         this.shake = 0;
         this.bestFlushed = 0;
         this.best = storage.get('best') || 0;
         this.bestStage = storage.get('bestStage') || 1;
+        this.cats = storage.get('cats') || 0;
     }
     get target() {
         return (0, config_1.stageTarget)(this.stage);
@@ -474,11 +488,13 @@ class GameState {
         return true;
     }
     update(dtSec) {
-        const events = { merges: [], scoreGained: 0, gameOver: false, stageClear: false, shot: false };
+        const events = { merges: [], scoreGained: 0, gameOver: false, stageClear: false, shot: false, catReward: false };
         if (this.cooldown > 0)
             this.cooldown = Math.max(0, this.cooldown - dtSec);
         if (this.shake > 0)
             this.shake = Math.max(0, this.shake - dtSec * 3);
+        if (this.catFlash > 0)
+            this.catFlash = Math.max(0, this.catFlash - dtSec);
         if (this.status !== 'playing') {
             this.updateParticles(dtSec);
             return events;
@@ -489,6 +505,13 @@ class GameState {
                 const gained = m.score;
                 this.score += gained;
                 events.scoreGained += gained;
+                if (m.newLevel === config_1.MAX_LEVEL) {
+                    this.cats += 1;
+                    this.catVariant = Math.floor(Math.random() * config_1.CAT_COLORS.length);
+                    this.storage.set('cats', this.cats);
+                    events.catReward = true;
+                    this.catFlash = 1.2;
+                }
                 if (m.burst) {
                     this.spawnBurst(m.x, m.y, '#FFD166', m.level * 2);
                     this.spawnBurst(m.x, m.y, config_1.LEVELS[Math.min(m.level, config_1.MAX_LEVEL)].color, m.level);
@@ -600,10 +623,38 @@ const launchBest = parseInt((0, adapter_1.getLaunchQuery)().b || '', 10);
 if (Number.isFinite(launchBest) && launchBest > 0)
     state.inviteBest = launchBest;
 (0, adapter_1.enableShareMenu)(() => (0, config_1.shareTitle)(state.score, state.best, state.stage), 'assets/share.png', () => `b=${state.best}`);
+const savedCat = (0, adapter_1.getSavedCatPhoto)();
+if (savedCat) {
+    (0, adapter_1.loadImage)(savedCat).then((img) => {
+        if (img)
+            state.userCatImage = img;
+    });
+}
+function changeCatPhoto() {
+    (0, adapter_1.pickCatPhoto)().then((path) => {
+        if (!path) {
+            (0, adapter_1.toast)('没选图，继续用随机小猫');
+            return;
+        }
+        (0, adapter_1.loadImage)(path).then((img) => {
+            if (img) {
+                state.userCatImage = img;
+                (0, adapter_1.toast)('换好了，这只猫归你了');
+            }
+            else {
+                (0, adapter_1.toast)('这张图读不出来，换一张试试');
+            }
+        });
+    });
+}
 (0, adapter_1.onTouchStart)((cx, cy) => {
     const p = toDesign(cx, cy);
     dbgStart++;
     dbgLast = `s(${Math.round(cx)},${Math.round(cy)})>d(${Math.round(p.x)},${Math.round(p.y)})`;
+    if (state.cats > 0 && (0, renderer_1.hitCatChip)(p.x, p.y)) {
+        changeCatPhoto();
+        return;
+    }
     if (state.status === 'ready') {
         if ((0, renderer_1.hitStartButton)(p.x, p.y))
             state.reset();
@@ -615,7 +666,7 @@ if (Number.isFinite(launchBest) && launchBest > 0)
         return;
     }
     if (state.status === 'over') {
-        if ((0, renderer_1.hitStartButton)(p.x, p.y))
+        if ((0, renderer_1.hitStartButton)(p.x, p.y, true))
             state.restart();
         return;
     }
@@ -692,6 +743,10 @@ exports.storageSet = storageSet;
 exports.share = share;
 exports.enableShareMenu = enableShareMenu;
 exports.getLaunchQuery = getLaunchQuery;
+exports.getSavedCatPhoto = getSavedCatPhoto;
+exports.pickCatPhoto = pickCatPhoto;
+exports.loadImage = loadImage;
+exports.toast = toast;
 exports.showRewardedAd = showRewardedAd;
 function getWindowInfo() {
     if (typeof wx !== 'undefined' && wx.getWindowInfo) {
@@ -776,6 +831,72 @@ function getLaunchQuery() {
     }
     return {};
 }
+const CAT_PHOTO_KEY = 'catPhotoPath';
+function getSavedCatPhoto() {
+    try {
+        if (typeof wx === 'undefined' || !wx.getStorageSync)
+            return '';
+        const p = wx.getStorageSync(CAT_PHOTO_KEY);
+        if (typeof p !== 'string' || !p)
+            return '';
+        if (wx.getFileSystemManager) {
+            wx.getFileSystemManager().accessSync(p);
+        }
+        return p;
+    }
+    catch (_a) {
+        return '';
+    }
+}
+function pickCatPhoto() {
+    return new Promise((resolve) => {
+        if (typeof wx === 'undefined' || !wx.chooseMedia) {
+            resolve('');
+            return;
+        }
+        wx.chooseMedia({
+            count: 1,
+            mediaType: ['image'],
+            sourceType: ['album', 'camera'],
+            sizeType: ['compressed'],
+            success: (res) => {
+                const file = res.tempFiles && res.tempFiles[0];
+                if (!file || !file.tempFilePath) {
+                    resolve('');
+                    return;
+                }
+                const dest = `${wx.env.USER_DATA_PATH}/cat_photo.jpg`;
+                try {
+                    wx.getFileSystemManager().copyFileSync(file.tempFilePath, dest);
+                    wx.setStorageSync(CAT_PHOTO_KEY, dest);
+                    resolve(dest);
+                }
+                catch (_a) {
+                    resolve(file.tempFilePath);
+                }
+            },
+            fail: () => resolve(''),
+        });
+    });
+}
+function loadImage(src) {
+    return new Promise((resolve) => {
+        try {
+            const img = wx.createImage();
+            img.onload = () => resolve(img);
+            img.onerror = () => resolve(null);
+            img.src = src;
+        }
+        catch (_a) {
+            resolve(null);
+        }
+    });
+}
+function toast(title) {
+    if (typeof wx === 'undefined' || !wx.showToast)
+        return;
+    wx.showToast({ title, icon: 'none' });
+}
 function showRewardedAd(adUnitId) {
     return new Promise((resolve) => {
         if (typeof wx === 'undefined' || !wx.createRewardedVideoAd || !adUnitId) {
@@ -801,6 +922,7 @@ function showRewardedAd(adUnitId) {
 __def("render/renderer.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.hitCatChip = hitCatChip;
 exports.render = render;
 exports.hitStartButton = hitStartButton;
 const config_1 = require("../config");
@@ -885,10 +1007,73 @@ function drawHud(ctx, s) {
     ctx.textAlign = 'right';
     ctx.fillStyle = mute;
     ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText(`第 ${s.stage} 关`, config_1.DESIGN_WIDTH - 24, 30);
+    ctx.fillText(`第 ${s.stage} 关`, config_1.DESIGN_WIDTH - 24, 26);
     ctx.fillStyle = ink;
     ctx.font = 'bold 17px -apple-system, sans-serif';
-    ctx.fillText(`${s.stageProgress}/${s.target}`, config_1.DESIGN_WIDTH - 24, 68);
+    ctx.fillText(`${s.stageProgress}/${s.target}`, config_1.DESIGN_WIDTH - 24, 54);
+    if (s.cats > 0) {
+        const cx = config_1.DESIGN_WIDTH - 34;
+        const cy = 78;
+        drawCatChip(ctx, cx, cy, 10, s);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = mute;
+        ctx.font = 'bold 12px -apple-system, sans-serif';
+        ctx.fillText(`×${s.cats}`, cx - 15, cy + 4);
+    }
+}
+function hitCatChip(x, y) {
+    return x >= config_1.DESIGN_WIDTH - 96 && x <= config_1.DESIGN_WIDTH && y >= 60 && y <= config_1.LAYOUT.hudHeight;
+}
+function drawCatChip(ctx, cx, cy, r, s) {
+    ctx.save();
+    if (s.catFlash > 0) {
+        ctx.globalAlpha = Math.min(1, s.catFlash) * 0.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#FB923C';
+        ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+    const img = s.userCatImage;
+    if (img) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(img, cx - r, cy - r, r * 2, r * 2);
+        ctx.restore();
+    }
+    else {
+        const c = config_1.CAT_COLORS[s.catVariant % config_1.CAT_COLORS.length];
+        ctx.fillStyle = c.ear;
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 0.9, cy - r * 0.45);
+        ctx.lineTo(cx - r * 0.62, cy - r * 1.15);
+        ctx.lineTo(cx - r * 0.12, cy - r * 0.75);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(cx + r * 0.9, cy - r * 0.45);
+        ctx.lineTo(cx + r * 0.62, cy - r * 1.15);
+        ctx.lineTo(cx + r * 0.12, cy - r * 0.75);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.95, 0, Math.PI * 2);
+        ctx.fillStyle = c.body;
+        ctx.fill();
+        ctx.fillStyle = '#5B4B48';
+        ctx.beginPath();
+        ctx.arc(cx - r * 0.34, cy - r * 0.1, r * 0.12, 0, Math.PI * 2);
+        ctx.arc(cx + r * 0.34, cy - r * 0.1, r * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy + r * 0.3, r * 0.1, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(120,70,60,0.55)';
+        ctx.fill();
+    }
+    ctx.restore();
 }
 function render(ctx, s) {
     ctx.save();
@@ -998,8 +1183,8 @@ function render(ctx, s) {
         ctx.restore();
     }
 }
-function hitStartButton(x, y) {
-    const bw = 168;
+function hitStartButton(x, y, wide = false) {
+    const bw = wide ? 214 : 168;
     const bh = 50;
     const bx = (config_1.DESIGN_WIDTH - bw) / 2;
     const by = config_1.DESIGN_HEIGHT / 2 + 30;
