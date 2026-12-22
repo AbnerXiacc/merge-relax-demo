@@ -562,6 +562,7 @@ class GameState {
         this.catHouseOpen = false;
         this.catHousePage = 0;
         this.userCatImage = null;
+        this.catImages = [];
         this.catFlash = 0;
         this.shake = 0;
         this.mode = 'merge';
@@ -1276,6 +1277,14 @@ if (savedCat) {
             state.userCatImage = img;
     });
 }
+const ART_CAT_COUNT = 21;
+for (let i = 0; i < ART_CAT_COUNT; i++) {
+    const idx = i;
+    (0, adapter_1.loadImage)(`assets/art/cat/${idx < 10 ? '0' : ''}${idx}.png`).then((img) => {
+        if (img)
+            state.catImages[idx] = img;
+    });
+}
 const AD_UNIT_ITEM = '';
 function adRefill(kind) {
     if (!AD_UNIT_ITEM) {
@@ -1887,7 +1896,7 @@ function drawCatChip(ctx, cx, cy, r, s) {
         ctx.fill();
         ctx.globalAlpha = 1;
     }
-    const img = s.userCatImage;
+    const img = s.userCatImage || s.catImages[s.catVariant % config_1.CAT_KINDS.length];
     if (img) {
         ctx.save();
         ctx.beginPath();
@@ -2283,9 +2292,22 @@ function drawCatHouse(ctx, s) {
         ctx.fillStyle = owned > 0 ? '#FFF1E8' : 'rgba(91,75,72,0.05)';
         ctx.fill();
         const cx = x + L.cellW / 2;
-        const cy = y + 30;
+        const cy = y + 32;
+        const art = s.catImages[i];
         if (owned > 0) {
-            drawCatFace(ctx, cx, cy, 17, kind.body, kind.ear);
+            if (art) {
+                const r = 21;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                ctx.closePath();
+                ctx.clip();
+                ctx.drawImage(art, cx - r, cy - r, r * 2, r * 2);
+                ctx.restore();
+            }
+            else {
+                drawCatFace(ctx, cx, cy, 17, kind.body, kind.ear);
+            }
         }
         else {
             ctx.beginPath();
