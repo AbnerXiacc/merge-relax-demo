@@ -538,7 +538,6 @@ class GameState {
         this.frenzyLeft = 0;
         this.frenzyCount = 0;
         this.items = { undo: 0, shake: 0, drum: 0 };
-        this.itemOpen = false;
         this.shakeLeft = 0;
         this.drumLeft = 0;
         this.drumClock = 0;
@@ -730,7 +729,6 @@ class GameState {
         this.comboTimer = 0;
         this.frenzyLeft = 0;
         this.mergesSinceMint = 0;
-        this.itemOpen = false;
         this.undoSnapshot = null;
         this.resetItems();
     }
@@ -1233,6 +1231,7 @@ const storage = { get: adapter_1.storageGet, set: adapter_1.storageSet };
 const state = new state_1.GameState(storage);
 let dragging = false;
 let lastTs = 0;
+let barPress = null;
 const DEBUG_TOUCH = false;
 let dbgStart = 0;
 let dbgMove = 0;
@@ -1315,45 +1314,20 @@ function changeCatPhoto() {
         }
         return;
     }
-    if (state.itemOpen) {
-        const row = (0, renderer_1.hitItemRow)(p.x, p.y);
-        const kinds = ['shake', 'undo', 'drum'];
-        if (row >= 0) {
-            const kind = kinds[row];
-            if (state.itemCount(kind) <= 0) {
-                adRefill(kind);
-            }
-            else if (kind === 'shake') {
-                if (state.useShake())
-                    state.itemOpen = false;
-            }
-            else if (kind === 'undo') {
-                if (state.undo()) {
-                    state.itemOpen = false;
-                }
-                else {
-                    (0, adapter_1.toast)('这一步还没落下球，撤不了');
-                }
-            }
-            else if (state.useDrum()) {
-                state.itemOpen = false;
-            }
+    if (state.mode === 'merge' && state.status === 'playing') {
+        const idx = (0, renderer_1.hitItemButton)(p.x, p.y);
+        if (idx >= 0) {
+            barPress = { kind: ['shake', 'undo', 'drum'][idx] };
             return;
         }
-        if ((0, renderer_1.hitStageRestart)(p.x, p.y)) {
-            state.itemOpen = false;
-            state.restartStage();
+        if ((0, renderer_1.hitBarRestart)(p.x, p.y)) {
+            barPress = { kind: 'restart' };
             return;
         }
-        if ((0, renderer_1.hitStageHome)(p.x, p.y)) {
-            state.itemOpen = false;
-            state.toHome();
+        if ((0, renderer_1.hitBarHome)(p.x, p.y)) {
+            barPress = { kind: 'home' };
             return;
         }
-        if ((0, renderer_1.hitItemClose)(p.x, p.y)) {
-            state.itemOpen = false;
-        }
-        return;
     }
     if (state.cats > 0 && (0, renderer_1.hitCatChip)(p.x, p.y)) {
         state.catHouseOpen = true;
@@ -1389,16 +1363,22 @@ function changeCatPhoto() {
         state.extendChainAt(p.x, p.y);
         return;
     }
-    if ((0, renderer_1.hitItemChip)(p.x, p.y)) {
-        state.itemOpen = true;
-        return;
-    }
     dragging = true;
     state.setAim(p.x);
 });
 (0, adapter_1.onTouchMove)((cx, cy) => {
     const p = toDesign(cx, cy);
     dbgMove++;
+    if (barPress) {
+        const still = barPress.kind === 'restart'
+            ? (0, renderer_1.hitBarRestart)(p.x, p.y)
+            : barPress.kind === 'home'
+                ? (0, renderer_1.hitBarHome)(p.x, p.y)
+                : (0, renderer_1.hitItemButton)(p.x, p.y) === ['shake', 'undo', 'drum'].indexOf(barPress.kind);
+        if (!still)
+            barPress = null;
+        return;
+    }
     dbgLast = `m(${Math.round(cx)},${Math.round(cy)})>d(${Math.round(p.x)},${Math.round(p.y)})`;
     if (!dragging)
         return;
@@ -1408,8 +1388,34 @@ function changeCatPhoto() {
     }
     state.setAim(p.x);
 });
-(0, adapter_1.onTouchEnd)(() => {
+(0, adapter_1.onTouchEnd)((cx, cy) => {
     dbgEnd++;
+    if (barPress) {
+        const p = toDesign(cx, cy);
+        const kind = barPress.kind;
+        barPress = null;
+        if (kind === 'restart') {
+            state.restartStage();
+        }
+        else if (kind === 'home') {
+            state.toHome();
+        }
+        else if (state.itemCount(kind) > 0) {
+            if (kind === 'shake')
+                state.useShake();
+            else if (kind === 'drum')
+                state.useDrum();
+            else if (!state.undo())
+                (0, adapter_1.toast)('这一步还没落下球，撤不了');
+        }
+        else {
+            adRefill(kind);
+        }
+        if (kind === 'shake' || kind === 'drum' || kind === 'undo')
+            state.setAim(config_1.DESIGN_WIDTH / 2);
+        void p;
+        return;
+    }
     if (!dragging)
         return;
     dragging = false;
@@ -1432,7 +1438,7 @@ const raf = typeof canvas.requestAnimationFrame === 'function'
 function loop(ts) {
     const dt = lastTs === 0 ? 0.016 : Math.min((ts - lastTs) / 1000, 0.05);
     lastTs = ts;
-    const ev = state.catHouseOpen || state.talentOpen || state.itemOpen
+    const ev = state.catHouseOpen || state.talentOpen
         ? { merges: [], scoreGained: 0, gameOver: false, stageClear: false, shot: false, catReward: false, catFull: false }
         : state.update(dt);
     if (ev.merges.length > 0 && config_1.FEEDBACK.vibrate)
@@ -1656,18 +1662,16 @@ function showRewardedAd(adUnitId) {
 __def("render/renderer.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TALENT_PANEL = exports.ITEM_PANEL = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = void 0;
+exports.TALENT_PANEL = exports.ITEM_BAR = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = void 0;
 exports.hitCatChip = hitCatChip;
 exports.render = render;
 exports.hitReadyCatHouse = hitReadyCatHouse;
 exports.hitCatHouseClose = hitCatHouseClose;
 exports.hitCatHouseUpload = hitCatHouseUpload;
 exports.hitStartButton = hitStartButton;
-exports.hitItemChip = hitItemChip;
-exports.hitItemRow = hitItemRow;
-exports.hitStageRestart = hitStageRestart;
-exports.hitStageHome = hitStageHome;
-exports.hitItemClose = hitItemClose;
+exports.hitItemButton = hitItemButton;
+exports.hitBarRestart = hitBarRestart;
+exports.hitBarHome = hitBarHome;
 exports.hitTalentCard = hitTalentCard;
 exports.hitTalentClose = hitTalentClose;
 exports.hitReadyTalents = hitReadyTalents;
@@ -1760,23 +1764,6 @@ function drawHud(ctx, s) {
         const shown = 8 + ((rv - 16) / (148 - 16)) * 10;
         drawBall(ctx, startX + i * gapX, 58, shown, config_1.LEVELS[Math.min(preview[i], config_1.MAX_LEVEL)].color, i === 0 ? 1 : 0.75, 0);
     }
-    roundRect(ctx, 92, 64, 52, 26, 13);
-    ctx.fillStyle = 'rgba(251,146,60,0.18)';
-    ctx.fill();
-    ctx.save();
-    ctx.strokeStyle = '#EF6C3F';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(103, 77, 6, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(103, 77, 3, 0.4, Math.PI * 1.4);
-    ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = '#EF6C3F';
-    ctx.font = 'bold 11px -apple-system, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('道具', 113, 81);
     ctx.textAlign = 'right';
     ctx.fillStyle = mute;
     ctx.font = '11px -apple-system, sans-serif';
@@ -1979,6 +1966,8 @@ function render(ctx, s) {
         ctx.font = '12px -apple-system, sans-serif';
         ctx.fillText('划过 3 个以上相邻的同款球，松手消掉', config_1.DESIGN_WIDTH / 2, config_1.LAYOUT.hudHeight + 24);
     }
+    if (s.mode === 'merge' && s.status === 'playing')
+        drawItemBar(ctx, s);
     if (s.status === 'playing' && s.mode === 'merge') {
         const r = (0, state_1.radiusOf)(s.nextLevel);
         const y = s.aimY;
@@ -2102,8 +2091,6 @@ function render(ctx, s) {
     }
     if (s.catHouseOpen)
         drawCatHouse(ctx, s);
-    if (s.itemOpen)
-        drawItemPopover(ctx, s);
     if (s.talentOpen)
         drawTalentPanel(ctx, s);
 }
@@ -2311,17 +2298,13 @@ function drawComboAndToast(ctx, s) {
         ctx.restore();
     }
 }
-exports.ITEM_PANEL = {
-    w: 300,
-    h: 336,
-    top: 176,
-    rowTop: 232,
-    rowH: 50,
-    rowGap: 8,
-    actY: 400,
-    actH: 36,
-    closeY: 446,
-    closeH: 36,
+exports.ITEM_BAR = {
+    x: 344,
+    r: 22,
+    ys: [248, 306, 364],
+    actX: 344,
+    actR: 18,
+    actYs: [424, 472],
 };
 function drawItemIcon(ctx, kind, cx, cy, color) {
     ctx.save();
@@ -2330,7 +2313,7 @@ function drawItemIcon(ctx, kind, cx, cy, color) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (kind === 'shake') {
-        roundRect(ctx, cx - 7, cy - 11, 14, 22, 3);
+        roundRect(ctx, cx - 6, cy - 10, 12, 20, 3);
         ctx.stroke();
         for (const dir of [-1, 1]) {
             ctx.beginPath();
@@ -2340,124 +2323,110 @@ function drawItemIcon(ctx, kind, cx, cy, color) {
     }
     else if (kind === 'undo') {
         ctx.beginPath();
-        ctx.moveTo(cx - 4, cy - 6);
-        ctx.lineTo(cx - 10, cy);
-        ctx.lineTo(cx - 4, cy + 6);
+        ctx.moveTo(cx - 3, cy - 6);
+        ctx.lineTo(cx - 9, cy);
+        ctx.lineTo(cx - 3, cy + 6);
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(cx, cy, 8, Math.PI * 0.85, Math.PI * 1.95);
+        ctx.arc(cx, cy, 7, Math.PI * 0.85, Math.PI * 1.95);
+        ctx.stroke();
+    }
+    else if (kind === 'drum') {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 9, 0, Math.PI * 2);
         ctx.stroke();
         ctx.beginPath();
-        ctx.moveTo(cx + 8, cy);
-        ctx.lineTo(cx + 8, cy + 6);
+        ctx.arc(cx, cy, 4.5, 0.3, Math.PI * 1.2);
+        ctx.stroke();
+    }
+    else if (kind === 'restart') {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 8, Math.PI * 0.35, Math.PI * 1.85);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx + 6, cy - 8);
+        ctx.lineTo(cx + 9, cy - 3);
+        ctx.lineTo(cx + 4, cy - 1);
         ctx.stroke();
     }
     else {
         ctx.beginPath();
-        ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+        ctx.moveTo(cx - 9, cy - 1);
+        ctx.lineTo(cx, cy - 9);
+        ctx.lineTo(cx + 9, cy - 1);
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(cx, cy, 5, 0.3, Math.PI * 1.2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(cx, cy, 2, Math.PI * 1.3, Math.PI * 2.2);
+        ctx.moveTo(cx - 6, cy - 1);
+        ctx.lineTo(cx - 6, cy + 8);
+        ctx.lineTo(cx + 6, cy + 8);
+        ctx.lineTo(cx + 6, cy - 1);
         ctx.stroke();
     }
     ctx.restore();
 }
-function drawItemPopover(ctx, s) {
-    const P = exports.ITEM_PANEL;
-    ctx.save();
-    ctx.fillStyle = 'rgba(60,40,36,0.28)';
-    ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
-    const x = (config_1.DESIGN_WIDTH - P.w) / 2;
-    roundRect(ctx, x, P.top, P.w, P.h, 18);
-    ctx.fillStyle = '#FFF7F2';
-    ctx.fill();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#5B4B48';
-    ctx.font = 'bold 17px -apple-system, sans-serif';
-    ctx.fillText('道具', x + 20, P.top + 34);
-    ctx.fillStyle = 'rgba(91,75,72,0.5)';
-    ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText('每关各 1 次，用完能看广告 +1', x + 62, P.top + 33);
-    const rows = [
-        { key: 'shake', name: '震动', desc: '画面轻抖，球全被抖得乱撞' },
-        { key: 'undo', name: '回退', desc: '倒退回去一颗球，分数一起退' },
-        { key: 'drum', name: '滚筒', desc: '所有球绕圈滚，边滚边合' },
-    ];
-    for (let i = 0; i < rows.length; i++) {
-        const r = rows[i];
-        const ry = P.rowTop + i * (P.rowH + P.rowGap);
-        const left = s.itemCount(r.key);
+function drawItemBar(ctx, s) {
+    const B = exports.ITEM_BAR;
+    const kinds = ['shake', 'undo', 'drum'];
+    for (let i = 0; i < kinds.length; i++) {
+        const kind = kinds[i];
+        const cy = B.ys[i];
+        const left = s.itemCount(kind);
         const on = left > 0;
-        roundRect(ctx, x + 16, ry, P.w - 32, P.rowH, 12);
-        ctx.fillStyle = on ? 'rgba(251,146,60,0.14)' : 'rgba(91,75,72,0.06)';
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(B.x, cy, B.r, 0, Math.PI * 2);
+        ctx.fillStyle = on ? 'rgba(255,250,246,0.94)' : 'rgba(255,250,246,0.72)';
         ctx.fill();
-        drawItemIcon(ctx, r.key, x + 32, ry + P.rowH / 2, on ? '#EF6C3F' : 'rgba(91,75,72,0.3)');
-        ctx.textAlign = 'left';
-        ctx.fillStyle = on ? '#5B4B48' : 'rgba(91,75,72,0.35)';
-        ctx.font = 'bold 15px -apple-system, sans-serif';
-        ctx.fillText(r.name, x + 56, ry + 22);
-        ctx.fillStyle = on ? 'rgba(91,75,72,0.6)' : 'rgba(91,75,72,0.3)';
-        ctx.font = '11px -apple-system, sans-serif';
-        ctx.fillText(r.desc, x + 56, ry + 40);
-        ctx.textAlign = 'right';
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = on ? 'rgba(251,146,60,0.55)' : 'rgba(91,75,72,0.18)';
+        ctx.stroke();
+        drawItemIcon(ctx, kind, B.x, cy, on ? '#EF6C3F' : 'rgba(91,75,72,0.32)');
+        ctx.beginPath();
+        ctx.arc(B.x + B.r - 5, cy + B.r - 6, 8, 0, Math.PI * 2);
         ctx.fillStyle = on ? '#EF6C3F' : 'rgba(91,75,72,0.35)';
-        ctx.font = 'bold 14px -apple-system, sans-serif';
-        ctx.fillText(on ? `剩 ${left}` : '看广告 +1', x + P.w - 32, ry + P.rowH / 2 + 5);
-    }
-    const bw = 130;
-    const items = [{ text: '重开本关' }, { text: '返回主页' }];
-    for (let i = 0; i < items.length; i++) {
-        const bx = x + 16 + i * (bw + 8);
-        roundRect(ctx, bx, P.actY, bw, P.actH, 18);
-        ctx.fillStyle = 'rgba(91,75,72,0.09)';
         ctx.fill();
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#5B4B48';
-        ctx.font = 'bold 14px -apple-system, sans-serif';
-        ctx.fillText(items[i].text, bx + bw / 2, P.actY + 23);
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 10px -apple-system, sans-serif';
+        ctx.fillText(on ? String(left) : '+', B.x + B.r - 5, cy + B.r - 5);
+        ctx.restore();
     }
-    roundRect(ctx, x + 16, P.closeY, P.w - 32, P.closeH, 18);
-    ctx.fillStyle = 'rgba(91,75,72,0.05)';
-    ctx.fill();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(91,75,72,0.75)';
-    ctx.font = 'bold 14px -apple-system, sans-serif';
-    ctx.fillText('收起', config_1.DESIGN_WIDTH / 2, P.closeY + 23);
-    ctx.restore();
+    const acts = [
+        { kind: 'restart', y: B.actYs[0], label: '重开' },
+        { kind: 'home', y: B.actYs[1], label: '主页' },
+    ];
+    for (const a of acts) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(B.actX, a.y, B.actR, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,250,246,0.82)';
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = 'rgba(91,75,72,0.16)';
+        ctx.stroke();
+        drawItemIcon(ctx, a.kind, B.actX, a.y, 'rgba(91,75,72,0.55)');
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(91,75,72,0.45)';
+        ctx.font = '10px -apple-system, sans-serif';
+        ctx.fillText(a.label, B.actX - B.actR - 6, a.y + 1);
+        ctx.restore();
+    }
 }
-function hitItemChip(x, y) {
-    return x >= 94 && x <= 144 && y >= 64 && y <= 90;
-}
-function hitItemRow(x, y) {
-    const P = exports.ITEM_PANEL;
-    const left = (config_1.DESIGN_WIDTH - P.w) / 2 + 16;
-    if (x < left || x > left + P.w - 32)
-        return -1;
-    for (let i = 0; i < 3; i++) {
-        const ry = P.rowTop + i * (P.rowH + P.rowGap);
-        if (y >= ry && y <= ry + P.rowH)
+function hitItemButton(x, y) {
+    const B = exports.ITEM_BAR;
+    for (let i = 0; i < B.ys.length; i++) {
+        if (Math.hypot(x - B.x, y - B.ys[i]) <= B.r + 4)
             return i;
     }
     return -1;
 }
-function hitStageRestart(x, y) {
-    const P = exports.ITEM_PANEL;
-    const bx = (config_1.DESIGN_WIDTH - P.w) / 2 + 16;
-    return x >= bx && x <= bx + 130 && y >= P.actY && y <= P.actY + P.actH;
+function hitBarRestart(x, y) {
+    return Math.hypot(x - exports.ITEM_BAR.actX, y - exports.ITEM_BAR.actYs[0]) <= exports.ITEM_BAR.actR + 4;
 }
-function hitStageHome(x, y) {
-    const P = exports.ITEM_PANEL;
-    const bx = (config_1.DESIGN_WIDTH - P.w) / 2 + 16 + 138;
-    return x >= bx && x <= bx + 130 && y >= P.actY && y <= P.actY + P.actH;
-}
-function hitItemClose(x, y) {
-    const P = exports.ITEM_PANEL;
-    const left = (config_1.DESIGN_WIDTH - P.w) / 2 + 16;
-    return x >= left && x <= left + P.w - 32 && y >= P.closeY && y <= P.closeY + P.closeH;
+function hitBarHome(x, y) {
+    return Math.hypot(x - exports.ITEM_BAR.actX, y - exports.ITEM_BAR.actYs[1]) <= exports.ITEM_BAR.actR + 4;
 }
 exports.TALENT_PANEL = { w: 330, h: 470, top: 90, cardW: 146, cardH: 76, colX: [26, 183], rowY: [58, 142, 226, 310], closeY: 486, closeH: 34 };
 function drawTalentPanel(ctx, s) {
