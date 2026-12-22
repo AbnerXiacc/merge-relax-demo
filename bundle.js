@@ -36,7 +36,7 @@
 __def("config.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SHARE_TITLES = exports.FEEDBACK = exports.CAT_TOTAL_CAP = exports.CAT_CAP_PER_KIND = exports.CAT_COLORS = exports.CAT_KINDS = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.CLEAR = exports.SHARE_TITLES = exports.FEEDBACK = exports.CAT_TOTAL_CAP = exports.CAT_CAP_PER_KIND = exports.CAT_COLORS = exports.CAT_KINDS = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
 exports.stageTarget = stageTarget;
 exports.pickOverLine = pickOverLine;
 exports.shareTitle = shareTitle;
@@ -157,6 +157,69 @@ function shareTitle(score, best, stage) {
 function scoreOfLevel(level) {
     return level * 10;
 }
+exports.CLEAR = {
+    everyStages: 5,
+    durationSec: 40,
+    ballCountBase: 26,
+    ballCountStep: 4,
+    maxLevel: 4,
+    minChain: 3,
+    targetPerBall: 40,
+    refillDelaySec: 0.32,
+    maxBalls: 58,
+    touchSlack: 8,
+    timeBonusPerSec: 8,
+};
+
+});
+
+__def("core/chain.js", function(module, exports, require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.near = near;
+exports.ballAt = ballAt;
+exports.extendChain = extendChain;
+exports.chainScore = chainScore;
+const config_1 = require("../config");
+function near(a, b) {
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    return d <= a.r + b.r + config_1.CLEAR.touchSlack;
+}
+function ballAt(balls, x, y) {
+    for (let i = balls.length - 1; i >= 0; i--) {
+        const b = balls[i];
+        if (Math.hypot(b.x - x, b.y - y) <= b.r + 6)
+            return b;
+    }
+    return null;
+}
+function extendChain(balls, chain, x, y) {
+    const hit = ballAt(balls, x, y);
+    if (!hit)
+        return chain;
+    if (chain.indexOf(hit.id) >= 0)
+        return chain;
+    if (chain.length === 0)
+        return [hit.id];
+    const head = balls.find((b) => b.id === chain[0]);
+    const tail = balls.find((b) => b.id === chain[chain.length - 1]);
+    if (!head || !tail)
+        return chain;
+    if (hit.level !== head.level)
+        return chain;
+    if (!near(tail, hit) && !near(head, hit))
+        return chain;
+    return chain.concat(hit.id);
+}
+function chainScore(balls, chain) {
+    let sum = 0;
+    for (const id of chain) {
+        const b = balls.find((x) => x.id === id);
+        if (b)
+            sum += b.level * 10;
+    }
+    return sum * chain.length;
+}
 
 });
 
@@ -260,7 +323,7 @@ function applyContactFriction(a, b, w) {
     a.vx *= damp;
     b.vx *= damp;
 }
-function substep(balls, w, dt, radiusOf, maxLevel) {
+function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
     const merges = [];
     for (const b of balls) {
         if (b.asleep)
@@ -293,11 +356,11 @@ function substep(balls, w, dt, radiusOf, maxLevel) {
             const minDist = a.r + b.r;
             if (dist >= minDist || dist === 0)
                 continue;
-            if (a.level === b.level && a.level < maxLevel) {
+            if (allowMerge && a.level === b.level && a.level < maxLevel) {
                 toMerge.push([a, b]);
                 continue;
             }
-            if (a.level === b.level && a.level >= maxLevel) {
+            if (allowMerge && a.level === b.level && a.level >= maxLevel) {
                 toBurst.push([a, b]);
                 continue;
             }
@@ -375,11 +438,11 @@ function substep(balls, w, dt, radiusOf, maxLevel) {
     }
     return merges;
 }
-function stepWorld(balls, w, dtSec, radiusOf, maxLevel, substeps = 4) {
+function stepWorld(balls, w, dtSec, radiusOf, maxLevel, substeps = 4, allowMerge = true) {
     const sub = dtSec / substeps;
     const all = [];
     for (let s = 0; s < substeps; s++) {
-        all.push(...substep(balls, w, sub, radiusOf, maxLevel));
+        all.push(...substep(balls, w, sub, radiusOf, maxLevel, allowMerge));
     }
     return all;
 }
@@ -393,6 +456,7 @@ exports.GameState = exports.WORLD = void 0;
 exports.radiusOf = radiusOf;
 const config_1 = require("../config");
 const physics_1 = require("./physics");
+const chain_1 = require("./chain");
 const W = {
     width: config_1.DESIGN_WIDTH,
     height: config_1.DESIGN_HEIGHT,
@@ -436,6 +500,16 @@ class GameState {
         this.userCatImage = null;
         this.catFlash = 0;
         this.shake = 0;
+        this.mode = 'merge';
+        this.clearTimeLeft = 0;
+        this.clearTarget = 0;
+        this.clearScore = 0;
+        this.chain = [];
+        this.clearBonus = 0;
+        this.clearReward = false;
+        this.refillLeft = 0;
+        this.refillBudget = 0;
+        this.refillTimer = 0;
         this.bestFlushed = 0;
         this.best = storage.get('best') || 0;
         this.bestStage = storage.get('bestStage') || 1;
@@ -476,6 +550,7 @@ class GameState {
         this.stage = 1;
         this.stageStartScore = 0;
         this.score = 0;
+        this.mode = 'merge';
         this.clearBoard();
         this.status = 'playing';
     }
@@ -487,13 +562,68 @@ class GameState {
         }
         this.stageStartScore = this.score;
         this.clearBoard();
+        this.beginStage();
+    }
+    beginStage() {
+        if (this.stage % config_1.CLEAR.everyStages === 0) {
+            this.startClearStage();
+            return;
+        }
+        this.mode = 'merge';
         this.status = 'playing';
+    }
+    startClearStage() {
+        this.mode = 'clear';
+        this.clearScore = 0;
+        this.clearTimeLeft = config_1.CLEAR.durationSec;
+        this.clearBonus = 0;
+        this.clearReward = false;
+        this.chain = [];
+        this.refillLeft = 0;
+        this.refillTimer = 0;
+        this.balls = [];
+        this.particles = [];
+        this.dangerTimer = 0;
+        this.shake = 0;
+        const loops = Math.floor(this.stage / config_1.CLEAR.everyStages) - 1;
+        const want = config_1.CLEAR.ballCountBase + Math.max(0, loops) * config_1.CLEAR.ballCountStep;
+        this.clearTarget = Math.round(want * 2 * config_1.CLEAR.targetPerBall);
+        this.refillBudget = want;
+        this.scatter(want);
+        this.status = 'playing';
+    }
+    scatter(count) {
+        const top = config_1.RULES.dangerLineY + 24;
+        const bottom = config_1.DESIGN_HEIGHT - 40;
+        let placed = 0;
+        let guard = 0;
+        while (placed < count && guard < count * 60) {
+            guard++;
+            const level = 1 + Math.floor(Math.random() * config_1.CLEAR.maxLevel);
+            const r = radiusOf(level);
+            const x = r + Math.random() * (config_1.DESIGN_WIDTH - r * 2);
+            const y = top + Math.random() * Math.max(10, bottom - top);
+            let ok = true;
+            for (const b of this.balls) {
+                if (Math.hypot(b.x - x, b.y - y) < b.r + r + 2) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (!ok)
+                continue;
+            const ball = (0, physics_1.createBall)(x, y, level, r);
+            ball.landed = true;
+            this.balls.push(ball);
+            placed++;
+        }
     }
     restart() {
         this.stage = 1;
         this.score = 0;
         this.stageStartScore = 0;
         this.overLine = '';
+        this.mode = 'merge';
         this.clearBoard();
         this.status = 'playing';
     }
@@ -509,6 +639,9 @@ class GameState {
     clearBoard() {
         this.balls = [];
         this.particles = [];
+        this.chain = [];
+        this.refillLeft = 0;
+        this.refillTimer = 0;
         this.cooldown = 0;
         this.dangerTimer = 0;
         this.shake = 0;
@@ -538,7 +671,7 @@ class GameState {
         return true;
     }
     update(dtSec) {
-        const events = { merges: [], scoreGained: 0, gameOver: false, stageClear: false, shot: false, catReward: false, catFull: false };
+        const events = { merges: [], popped: 0, scoreGained: 0, gameOver: false, stageClear: false, shot: false, catReward: false, catFull: false };
         if (this.cooldown > 0)
             this.cooldown = Math.max(0, this.cooldown - dtSec);
         if (this.shake > 0)
@@ -546,6 +679,11 @@ class GameState {
         if (this.catFlash > 0)
             this.catFlash = Math.max(0, this.catFlash - dtSec);
         if (this.status !== 'playing') {
+            this.updateParticles(dtSec);
+            return events;
+        }
+        if (this.mode === 'clear') {
+            this.updateClear(dtSec, events);
             this.updateParticles(dtSec);
             return events;
         }
@@ -605,6 +743,100 @@ class GameState {
         }
         this.updateParticles(dtSec);
         return events;
+    }
+    updateClear(dtSec, events) {
+        (0, physics_1.stepWorld)(this.balls, W, dtSec, radiusOf, config_1.MAX_LEVEL, 4, false);
+        if (this.refillLeft > 0) {
+            this.refillTimer -= dtSec;
+            if (this.refillTimer <= 0) {
+                const n = Math.min(this.refillLeft, 6, Math.max(0, config_1.CLEAR.maxBalls - this.balls.length));
+                for (let i = 0; i < n; i++)
+                    this.spawnFalling();
+                this.refillLeft -= n;
+                if (this.refillLeft < 0)
+                    this.refillLeft = 0;
+                this.refillTimer = config_1.CLEAR.refillDelaySec;
+            }
+        }
+        this.clearTimeLeft = Math.max(0, this.clearTimeLeft - dtSec);
+        const exhausted = this.balls.length === 0 && this.refillLeft === 0 && this.refillBudget === 0;
+        if (this.clearTimeLeft <= 0 || exhausted) {
+            this.finishClear(exhausted ? Math.ceil(this.clearTimeLeft) * config_1.CLEAR.timeBonusPerSec : 0);
+            events.stageClear = true;
+        }
+    }
+    finishClear(bonus) {
+        this.chain = [];
+        this.clearTimeLeft = 0;
+        if (bonus > 0) {
+            this.clearScore += bonus;
+            this.score += bonus;
+            this.clearBonus = bonus;
+        }
+        this.status = 'stageClear';
+        if (this.clearScore >= this.clearTarget) {
+            const kind = this.grantCat();
+            if (kind >= 0) {
+                this.catFlash = 1.2;
+                this.clearReward = true;
+            }
+        }
+        this.checkBest();
+    }
+    get clearRemaining() {
+        return this.balls.length + this.refillLeft + this.refillBudget;
+    }
+    spawnFalling() {
+        const level = 1 + Math.floor(Math.random() * config_1.CLEAR.maxLevel);
+        const r = radiusOf(level);
+        const x = r + Math.random() * (config_1.DESIGN_WIDTH - r * 2);
+        const y = config_1.RULES.dangerLineY - r - 6;
+        const ball = (0, physics_1.createBall)(x, y, level, r);
+        ball.vy = 80;
+        this.balls.push(ball);
+    }
+    extendChainAt(x, y) {
+        if (this.mode !== 'clear' || this.status !== 'playing')
+            return;
+        this.chain = (0, chain_1.extendChain)(this.balls, this.chain, x, y);
+    }
+    commitChain() {
+        if (this.mode !== 'clear' || this.status !== 'playing') {
+            this.chain = [];
+            return 0;
+        }
+        if (this.chain.length < config_1.CLEAR.minChain) {
+            this.chain = [];
+            return 0;
+        }
+        const gained = (0, chain_1.chainScore)(this.balls, this.chain);
+        const dead = new Set(this.chain);
+        let cx = 0;
+        let cy = 0;
+        let n = 0;
+        for (const b of this.balls) {
+            if (!dead.has(b.id))
+                continue;
+            cx += b.x;
+            cy += b.y;
+            n++;
+            this.spawnBurst(b.x, b.y, config_1.LEVELS[Math.min(b.level, config_1.MAX_LEVEL)].color, b.level);
+        }
+        if (n > 0) {
+            this.spawnBurst(cx / n, cy / n, '#FFD166', 4);
+        }
+        this.balls = this.balls.filter((b) => !dead.has(b.id));
+        this.chain = [];
+        this.clearScore += gained;
+        this.score += gained;
+        this.shake = Math.min(1, 0.3 + n * 0.1);
+        const add = Math.min(n, this.refillBudget);
+        this.refillBudget -= add;
+        this.refillLeft += add;
+        if (this.refillTimer <= 0)
+            this.refillTimer = config_1.CLEAR.refillDelaySec * 0.5;
+        this.checkBest();
+        return n;
     }
     updateParticles(dt) {
         for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -744,6 +976,11 @@ function changeCatPhoto() {
             state.restart();
         return;
     }
+    if (state.mode === 'clear') {
+        dragging = true;
+        state.extendChainAt(p.x, p.y);
+        return;
+    }
     dragging = true;
     state.setAim(p.x);
 });
@@ -753,6 +990,10 @@ function changeCatPhoto() {
     dbgLast = `m(${Math.round(cx)},${Math.round(cy)})>d(${Math.round(p.x)},${Math.round(p.y)})`;
     if (!dragging)
         return;
+    if (state.mode === 'clear') {
+        state.extendChainAt(p.x, p.y);
+        return;
+    }
     state.setAim(p.x);
 });
 (0, adapter_1.onTouchEnd)(() => {
@@ -760,6 +1001,11 @@ function changeCatPhoto() {
     if (!dragging)
         return;
     dragging = false;
+    if (state.mode === 'clear') {
+        if (state.commitChain() > 0 && config_1.FEEDBACK.vibrate)
+            (0, adapter_1.vibrate)();
+        return;
+    }
     if (state.shoot() && config_1.FEEDBACK.vibrate)
         (0, adapter_1.vibrate)();
 });
@@ -1052,6 +1298,10 @@ function roundRect(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 function drawHud(ctx, s) {
+    if (s.mode === 'clear') {
+        drawClearHud(ctx, s);
+        return;
+    }
     const H = config_1.LAYOUT.hudHeight;
     const bg = ctx.createLinearGradient(0, 0, 0, H + 12);
     bg.addColorStop(0, 'rgba(255,247,242,1)');
@@ -1091,6 +1341,73 @@ function drawHud(ctx, s) {
     ctx.fillStyle = ink;
     ctx.font = 'bold 17px -apple-system, sans-serif';
     ctx.fillText(`${s.stageProgress}/${s.target}`, config_1.DESIGN_WIDTH - 24, 54);
+    if (s.cats > 0) {
+        const cx = config_1.DESIGN_WIDTH - 34;
+        const cy = 78;
+        drawCatChip(ctx, cx, cy, 10, s);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = mute;
+        ctx.font = 'bold 12px -apple-system, sans-serif';
+        ctx.fillText(`${s.cats}/${s.catCap}`, cx - 15, cy + 4);
+    }
+}
+function drawClearHud(ctx, s) {
+    const H = config_1.LAYOUT.hudHeight;
+    const bg = ctx.createLinearGradient(0, 0, 0, H + 12);
+    bg.addColorStop(0, 'rgba(255,247,242,1)');
+    bg.addColorStop(0.7, 'rgba(255,247,242,0.96)');
+    bg.addColorStop(1, 'rgba(255,247,242,0)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, H + 12);
+    ctx.strokeStyle = 'rgba(91,75,72,0.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, H + 0.5);
+    ctx.lineTo(config_1.DESIGN_WIDTH, H + 0.5);
+    ctx.stroke();
+    const ink = '#5B4B48';
+    const mute = 'rgba(91,75,72,0.55)';
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = mute;
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.fillText('分数', 24, 26);
+    ctx.fillStyle = ink;
+    ctx.font = 'bold 26px -apple-system, sans-serif';
+    ctx.fillText(String(s.score), 24, 56);
+    ctx.fillStyle = mute;
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.fillText(`第 ${s.stage} 关 · 消消`, 24, 78);
+    const t = Math.ceil(s.clearTimeLeft);
+    const urgent = s.clearTimeLeft <= 10;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = urgent ? '#EF4444' : mute;
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.fillText('倒计时', config_1.DESIGN_WIDTH / 2, 24);
+    ctx.fillStyle = urgent ? '#EF4444' : ink;
+    ctx.font = 'bold 34px -apple-system, sans-serif';
+    ctx.fillText(String(t), config_1.DESIGN_WIDTH / 2, 60);
+    const barW = 90;
+    const bx = config_1.DESIGN_WIDTH / 2 - barW / 2;
+    ctx.fillStyle = 'rgba(91,75,72,0.10)';
+    roundRect(ctx, bx, 70, barW, 5, 3);
+    ctx.fill();
+    const ratio = Math.max(0, Math.min(1, s.clearTimeLeft / config_1.CLEAR.durationSec));
+    if (ratio > 0) {
+        roundRect(ctx, bx, 70, barW * ratio, 5, 3);
+        ctx.fillStyle = urgent ? '#EF4444' : '#FB923C';
+        ctx.fill();
+    }
+    ctx.textAlign = 'right';
+    ctx.fillStyle = mute;
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.fillText('目标', config_1.DESIGN_WIDTH - 24, 26);
+    ctx.fillStyle = s.clearScore >= s.clearTarget ? '#16A34A' : ink;
+    ctx.font = 'bold 17px -apple-system, sans-serif';
+    ctx.fillText(`${s.clearScore}/${s.clearTarget}`, config_1.DESIGN_WIDTH - 24, 54);
+    ctx.fillStyle = mute;
+    ctx.font = '11px -apple-system, sans-serif';
+    ctx.fillText(`剩 ${s.clearRemaining} 颗`, config_1.DESIGN_WIDTH - 24, 72);
     if (s.cats > 0) {
         const cx = config_1.DESIGN_WIDTH - 34;
         const cy = 78;
@@ -1174,19 +1491,33 @@ function render(ctx, s) {
     ctx.lineTo(config_1.DESIGN_WIDTH, groundY);
     ctx.stroke();
     const dangerY = config_1.RULES.dangerLineY;
-    const dangerAlpha = s.dangerTimer > 0 ? 0.55 : 0.22;
-    ctx.save();
-    ctx.setLineDash([6, 6]);
-    ctx.strokeStyle = `rgba(239,68,68,${dangerAlpha})`;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, dangerY);
-    ctx.lineTo(config_1.DESIGN_WIDTH, dangerY);
-    ctx.stroke();
-    ctx.restore();
+    if (s.mode !== 'clear') {
+        const dangerAlpha = s.dangerTimer > 0 ? 0.55 : 0.22;
+        ctx.save();
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = `rgba(239,68,68,${dangerAlpha})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, dangerY);
+        ctx.lineTo(config_1.DESIGN_WIDTH, dangerY);
+        ctx.stroke();
+        ctx.restore();
+    }
     for (const b of s.balls) {
         const spec = config_1.LEVELS[Math.min(b.level, config_1.MAX_LEVEL)];
         drawBall(ctx, b.x, b.y, b.r, spec.color, 1, b.angle);
+    }
+    if (s.mode === 'clear' && s.chain.length > 0) {
+        const sel = new Set(s.chain);
+        for (const b of s.balls) {
+            if (!sel.has(b.id))
+                continue;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.r + 3, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(251,146,60,0.95)';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+        }
     }
     for (const p of s.particles) {
         const a = Math.max(0, p.life / p.maxLife);
@@ -1198,7 +1529,14 @@ function render(ctx, s) {
         ctx.fill();
         ctx.restore();
     }
-    if (s.status === 'playing') {
+    if (s.mode === 'clear' && s.status === 'playing') {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = 'rgba(91,75,72,0.42)';
+        ctx.font = '12px -apple-system, sans-serif';
+        ctx.fillText('划过 3 个以上相邻的同款球，松手消掉', config_1.DESIGN_WIDTH / 2, config_1.LAYOUT.hudHeight + 24);
+    }
+    if (s.status === 'playing' && s.mode === 'merge') {
         const r = (0, state_1.radiusOf)(s.nextLevel);
         const y = s.aimY;
         ctx.save();
@@ -1221,11 +1559,27 @@ function render(ctx, s) {
         ctx.textAlign = 'center';
         ctx.fillStyle = '#5B4B48';
         ctx.font = 'bold 26px -apple-system, sans-serif';
-        const title = s.status === 'ready' ? '合成大肥猫' : s.status === 'stageClear' ? `第 ${s.stage} 关通过` : '没过关，再来';
+        const title = s.status === 'ready'
+            ? '合成大肥猫'
+            : s.status === 'stageClear'
+                ? s.mode === 'clear'
+                    ? '猫爪消消 · 完成'
+                    : `第 ${s.stage} 关通过`
+                : '没过关，再来';
         ctx.fillText(title, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 90);
         ctx.font = '14px -apple-system, sans-serif';
         ctx.fillStyle = 'rgba(91,75,72,0.7)';
-        if (s.status === 'stageClear') {
+        if (s.status === 'stageClear' && s.mode === 'clear') {
+            const hit = s.clearScore >= s.clearTarget;
+            ctx.fillStyle = hit ? '#16A34A' : 'rgba(91,75,72,0.7)';
+            ctx.font = 'bold 14px -apple-system, sans-serif';
+            ctx.fillText(`消掉 ${s.clearScore} 分 · 目标 ${s.clearTarget}`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 48);
+            ctx.fillStyle = 'rgba(91,75,72,0.7)';
+            ctx.font = '13px -apple-system, sans-serif';
+            ctx.fillText(hit ? '达标，额外奖励一只小猫' : '没达标，不过关还是要过的', config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 24);
+            ctx.fillText(`累计 ${s.score} 分 · 历史最高 ${s.best} 分`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2);
+        }
+        else if (s.status === 'stageClear') {
             ctx.fillText(`本关 ${s.stageProgress} 分 · 目标 ${s.target}`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 48);
             ctx.fillText(`累计 ${s.score} 分 · 历史最高 ${s.best} 分`, config_1.DESIGN_WIDTH / 2, config_1.DESIGN_HEIGHT / 2 - 24);
         }
