@@ -488,14 +488,27 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
             const nx = dx / dist;
             const ny = dy / dist;
             const overlap = minDist - dist;
-            const push = Math.min(overlap + 0.04, 14);
-            const invA = 1 / (a.r * a.r);
-            const invB = 1 / (b.r * b.r);
+            const push = Math.min(overlap + 0.04, 6);
+            const statA = a.asleep || a.landed;
+            const statB = b.asleep || b.landed;
+            const mA = a.r * a.r * a.r * (statA ? 3 : 1);
+            const mB = b.r * b.r * b.r * (statB ? 3 : 1);
+            const invA = 1 / mA;
+            const invB = 1 / mB;
             const invSum = invA + invB;
-            a.x -= nx * push * (invA / invSum);
-            a.y -= ny * push * (invA / invSum);
-            b.x += nx * push * (invB / invSum);
-            b.y += ny * push * (invB / invSum);
+            let shareA = invA / invSum;
+            let shareB = invB / invSum;
+            if (shareA < 0.05)
+                shareA = 0;
+            if (shareB < 0.05)
+                shareB = 0;
+            const shareSum = shareA + shareB || 1;
+            shareA /= shareSum;
+            shareB /= shareSum;
+            a.x -= nx * push * shareA;
+            a.y -= ny * push * shareA;
+            b.x += nx * push * shareB;
+            b.y += ny * push * shareB;
             a.asleep = false;
             b.asleep = false;
             a.landed = true;
@@ -503,12 +516,15 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
             const rvx = b.vx - a.vx;
             const rvy = b.vy - a.vy;
             const vn = rvx * nx + rvy * ny;
-            if (vn < 0) {
-                const jImp = (-(1 + w.restitution) * vn) / invSum;
-                a.vx -= jImp * nx * invA;
-                a.vy -= jImp * ny * invA;
-                b.vx += jImp * nx * invB;
-                b.vy += jImp * ny * invB;
+            const effA = shareA === 0 ? 0 : invA;
+            const effB = shareB === 0 ? 0 : invB;
+            const effSum = effA + effB;
+            if (vn < 0 && effSum > 0) {
+                const jImp = (-(1 + w.restitution) * vn) / effSum;
+                a.vx -= jImp * nx * effA;
+                a.vy -= jImp * ny * effA;
+                b.vx += jImp * nx * effB;
+                b.vy += jImp * ny * effB;
             }
             applyContactFriction(a, b, w);
             if (Math.abs(ny) > 0.9 && Math.abs(vn) < 30) {
@@ -3335,7 +3351,7 @@ function drawHome(ctx, s) {
     ctx.fillText('点住左右拖动瞄准，松手落球 · 两只同款猫会合成', config_1.DESIGN_WIDTH / 2, py + 11);
     ctx.fillStyle = 'rgba(91,75,72,0.28)';
     ctx.font = '8px -apple-system, sans-serif';
-    ctx.fillText('v0.0.17', config_1.DESIGN_WIDTH / 2, py + 35);
+    ctx.fillText('v0.0.18', config_1.DESIGN_WIDTH / 2, py + 35);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
 }
