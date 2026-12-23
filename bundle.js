@@ -36,7 +36,7 @@
 __def("config.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TALENT_SLOTS = exports.TALENT_GROUPS = exports.TALENT_UNLOCK_COUNT = exports.ITEMS = exports.PREVIEW = exports.COMBO = exports.CLEAR = exports.SHARE_TITLES = exports.FEEDBACK = exports.CAT_TOTAL_CAP = exports.CAT_CAP_PER_KIND = exports.CAT_COLORS = exports.CAT_KINDS = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.CAT_SERIES_TABS = exports.CAT_SERIES = exports.TALENT_SLOTS = exports.TALENT_GROUPS = exports.TALENT_UNLOCK_COUNT = exports.ITEMS = exports.PREVIEW = exports.COMBO = exports.CLEAR = exports.SHARE_TITLES = exports.FEEDBACK = exports.CAT_TOTAL_CAP = exports.CAT_CAP_PER_KIND = exports.CAT_COLORS = exports.CAT_KINDS = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
 exports.stageTarget = stageTarget;
 exports.pickOverLine = pickOverLine;
 exports.shareTitle = shareTitle;
@@ -57,12 +57,12 @@ exports.MAX_LEVEL = exports.LEVELS.length - 1;
 exports.SPAWN_LEVELS = [1, 1, 2, 2, 3];
 exports.PHYSICS = {
     gravity: 2100,
-    restitution: 0.32,
+    restitution: 0.26,
     airFriction: 0.999,
     groundFriction: 0.94,
     rollFriction: 0.997,
-    sleepSpeed: 26,
-    maxStepDistance: 6,
+    sleepSpeed: 18,
+    maxStepDistance: 4.5,
 };
 exports.LAYOUT = {
     hudHeight: 96,
@@ -205,6 +205,44 @@ exports.TALENT_GROUPS = [
     { id: 'tortoise', name: '玳瑁系', short: '玳瑁', desc: '大肥猫对撞爆掉时多给 1 只猫', members: [25, 26, 27, 29] },
 ];
 exports.TALENT_SLOTS = 2;
+exports.CAT_SERIES = [
+    'normal',
+    'normal',
+    'sweet',
+    'plant',
+    'normal',
+    'plant',
+    'normal',
+    'normal',
+    'normal',
+    'normal',
+    'normal',
+    'normal',
+    'normal',
+    'sweet',
+    'sweet',
+    'plant',
+    'plant',
+    'sweet',
+    'plant',
+    'plant',
+    'plant',
+    'plant',
+    'sweet',
+    'normal',
+    'normal',
+    'normal',
+    'normal',
+    'normal',
+    'normal',
+    'normal',
+];
+exports.CAT_SERIES_TABS = [
+    { id: 'all', label: '全部' },
+    { id: 'normal', label: '普通系' },
+    { id: 'sweet', label: '甜品系' },
+    { id: 'plant', label: '花草系' },
+];
 
 });
 
@@ -405,7 +443,7 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
             const nx = dx / dist;
             const ny = dy / dist;
             const overlap = minDist - dist;
-            const push = Math.min(overlap / 2 + 0.01, 5);
+            const push = Math.min(overlap / 2 + 0.02, 7);
             a.x -= nx * push;
             a.y -= ny * push;
             b.x += nx * push;
@@ -476,7 +514,7 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
     }
     return merges;
 }
-function stepWorld(balls, w, dtSec, radiusOf, maxLevel, substeps = 4, allowMerge = true) {
+function stepWorld(balls, w, dtSec, radiusOf, maxLevel, substeps = 6, allowMerge = true) {
     const sub = dtSec / substeps;
     const all = [];
     for (let s = 0; s < substeps; s++) {
@@ -568,6 +606,8 @@ class GameState {
         this.catCounts = config_1.CAT_KINDS.map(() => 0);
         this.catVariant = 0;
         this.catHouseOpen = false;
+        this.pauseOpen = false;
+        this.catHouseFilter = 'all';
         this.catHousePage = 0;
         this.userCatImage = null;
         this.catImages = [];
@@ -1381,15 +1421,61 @@ function adRefill(kind) {
     const p = toDesign(cx, cy);
     dbgStart++;
     dbgLast = `s(${Math.round(cx)},${Math.round(cy)})>d(${Math.round(p.x)},${Math.round(p.y)})`;
+    if (state.pauseOpen) {
+        const which = (0, renderer_1.hitPauseBtn)(p.x, p.y);
+        if (which === 'vibrate') {
+            config_1.FEEDBACK.vibrate = !config_1.FEEDBACK.vibrate;
+            if (config_1.FEEDBACK.vibrate)
+                (0, adapter_1.vibrate)();
+        }
+        else if (which === 'resume') {
+            state.pauseOpen = false;
+        }
+        else if (which === 'restart') {
+            state.pauseOpen = false;
+            state.restart();
+        }
+        else if (which === 'home') {
+            state.pauseOpen = false;
+            state.toHome();
+        }
+        return;
+    }
+    if (state.status === 'playing') {
+        const hudBtn = (0, renderer_1.hitHudBtn)(p.x, p.y);
+        if (hudBtn === 'pause') {
+            state.pauseOpen = true;
+            return;
+        }
+        if (hudBtn === 'settings') {
+            config_1.FEEDBACK.vibrate = !config_1.FEEDBACK.vibrate;
+            if (config_1.FEEDBACK.vibrate)
+                (0, adapter_1.vibrate)();
+            (0, adapter_1.toast)(config_1.FEEDBACK.vibrate ? '震动已开' : '震动已关');
+            return;
+        }
+    }
     if (state.catHouseOpen) {
-        if ((0, renderer_1.hitCatHouseClose)(p.x, p.y)) {
+        const tab = (0, renderer_1.hitCatTab)(p.x, p.y);
+        if (tab >= 0) {
+            state.catHouseFilter = config_1.CAT_SERIES_TABS[tab].id;
+            state.catHousePage = 0;
+        }
+        else if ((0, renderer_1.hitCatHouseBack)(p.x, p.y) || (0, renderer_1.hitCatHouseClose)(p.x, p.y)) {
             state.catHouseOpen = false;
         }
         else if ((0, renderer_1.hitCatHousePrev)(p.x, p.y)) {
             state.catHousePage = Math.max(0, state.catHousePage - 1);
         }
         else if ((0, renderer_1.hitCatHouseNext)(p.x, p.y)) {
-            state.catHousePage = Math.min(renderer_1.CAT_HOUSE_PAGES - 1, state.catHousePage + 1);
+            state.catHousePage = Math.min((0, renderer_1.catHousePages)(state.catHouseFilter) - 1, state.catHousePage + 1);
+        }
+        else if ((0, renderer_1.hitCatHouseUnlock)(p.x, p.y)) {
+            state.catHouseOpen = false;
+            (0, adapter_1.toast)('合出大肥猫就能解锁新品种');
+        }
+        else if ((0, renderer_1.hitCatHouseInteract)(p.x, p.y)) {
+            (0, adapter_1.toast)('猫咪互动正在装修，先把它们养肥');
         }
         return;
     }
@@ -1548,7 +1634,7 @@ const raf = typeof canvas.requestAnimationFrame === 'function'
 function loop(ts) {
     const dt = lastTs === 0 ? 0.016 : Math.min((ts - lastTs) / 1000, 0.05);
     lastTs = ts;
-    const ev = state.catHouseOpen || state.talentOpen
+    const ev = state.catHouseOpen || state.talentOpen || state.pauseOpen
         ? { merges: [], scoreGained: 0, gameOver: false, stageClear: false, shot: false, catReward: false, catFull: false }
         : state.update(dt);
     if (ev.merges.length > 0 && config_1.FEEDBACK.vibrate)
@@ -1772,13 +1858,19 @@ function showRewardedAd(adUnitId) {
 __def("render/renderer.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TALENT_PANEL = exports.SIDE_BAR = exports.RESULT_OVER = exports.RESULT_VICTORY = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = exports.HOME_DECO = exports.HOME = exports.READY_TALENT = exports.CAT_HOUSE_ENTRY = exports.TALENT_STRIP = exports.EVO = exports.JAR = exports.HUD_CARDS = void 0;
+exports.TALENT_PANEL = exports.SIDE_BAR = exports.RESULT_OVER = exports.RESULT_VICTORY = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.hitCatHouseUnlock = exports.hitCatHouseInteract = exports.hitCatHouseBack = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = exports.HOME_DECO = exports.HOME = exports.READY_TALENT = exports.CAT_HOUSE_ENTRY = exports.PAUSE_PANEL = exports.TALENT_STRIP = exports.EVO = exports.JAR = exports.HUD_BTNS = exports.HUD_CARDS = void 0;
+exports.hitHudBtn = hitHudBtn;
+exports.hitPauseBtn = hitPauseBtn;
 exports.hitCatChip = hitCatChip;
 exports.render = render;
 exports.hitReadyTalents = hitReadyTalents;
 exports.hitReadyCatHouse = hitReadyCatHouse;
 exports.hitReadyStart = hitReadyStart;
+exports.catKindIndices = catKindIndices;
+exports.catHousePages = catHousePages;
+exports.catTabRects = catTabRects;
 exports.hitCatHouseClose = hitCatHouseClose;
+exports.hitCatTab = hitCatTab;
 exports.hitStartButton = hitStartButton;
 exports.hitResultShare = hitResultShare;
 exports.hitResultRevive = hitResultRevive;
@@ -1841,9 +1933,13 @@ function roundRect(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 exports.HUD_CARDS = {
-    score: { x: 12, y: 10, w: 160, h: 74 },
-    next: { x: 180, y: 10, w: 68, h: 74 },
+    score: { x: 12, y: 10, w: 190, h: 74 },
+    next: { x: 214, y: 10, w: 66, h: 74 },
     stage: { x: 256, y: 10, w: 107, h: 74 },
+};
+exports.HUD_BTNS = {
+    pause: { x: 296, y: 10, w: 52, h: 30 },
+    settings: { x: 296, y: 46, w: 52, h: 30 },
 };
 exports.JAR = { x: 10, y: 96, w: 326, h: 490, r: 26 };
 exports.EVO = { x: 12, y: 592, w: 351, h: 52 };
@@ -1961,19 +2057,40 @@ function drawHud(ctx, s) {
     const accent = '#E8642F';
     const S = exports.HUD_CARDS.score;
     const N = exports.HUD_CARDS.next;
-    const G = exports.HUD_CARDS.stage;
     ctx.textBaseline = 'alphabetic';
     panel(ctx, S.x, S.y, S.w, S.h, 18);
     ctx.textAlign = 'left';
     ctx.fillStyle = mute;
     ctx.font = '10px -apple-system, sans-serif';
-    ctx.fillText('当前得分', S.x + 13, S.y + 18);
+    ctx.fillText('当前得分', S.x + 14, S.y + 18);
     ctx.fillStyle = accent;
-    ctx.font = 'bold 29px -apple-system, sans-serif';
-    ctx.fillText(String(s.score), S.x + 13, S.y + 50);
+    ctx.font = 'bold 30px -apple-system, sans-serif';
+    ctx.fillText(String(s.score), S.x + 14, S.y + 51);
     ctx.fillStyle = 'rgba(91,75,72,0.42)';
     ctx.font = '9px -apple-system, sans-serif';
-    ctx.fillText(`历史最高 ${s.best}`, S.x + 13, S.y + 66);
+    ctx.fillText(`历史最高 ${s.best}`, S.x + 14, S.y + 66);
+    const ratio = Math.max(0, Math.min(1, s.stageProgress / Math.max(1, s.target)));
+    const cx = S.x + S.w - 34;
+    const cy = S.y + 44;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(232,100,47,0.14)';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    if (ratio > 0) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.strokeStyle = '#F0873C';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+    }
+    ctx.restore();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(91,75,72,0.62)';
+    ctx.font = 'bold 10px -apple-system, sans-serif';
+    ctx.fillText(`第${s.stage}关`, cx, cy + 3.5);
     panel(ctx, N.x, N.y, N.w, N.h, 16);
     const preview = s.previewLevels;
     ctx.textAlign = 'center';
@@ -1986,26 +2103,126 @@ function drawHud(ctx, s) {
     if (preview.length > 1) {
         drawBall(ctx, N.x + N.w - 12, N.y + N.h - 13, 8, config_1.LEVELS[Math.min(preview[1], config_1.MAX_LEVEL)].color, 0.9, 0, s.ballImage(preview[1]));
     }
-    panel(ctx, G.x, G.y, G.w, G.h, 16);
-    ctx.textAlign = 'left';
-    ctx.fillStyle = mute;
-    ctx.font = '10px -apple-system, sans-serif';
-    ctx.fillText(`第 ${s.stage} 关`, G.x + 11, G.y + 18);
-    const barX = G.x + 11;
-    const barW = G.w - 22;
-    ctx.fillStyle = 'rgba(232,100,47,0.16)';
-    roundRect(ctx, barX, G.y + 30, barW, 7, 4);
-    ctx.fill();
-    const ratio = Math.max(0, Math.min(1, s.stageProgress / Math.max(1, s.target)));
-    if (ratio > 0) {
-        roundRect(ctx, barX, G.y + 30, Math.max(4, barW * ratio), 7, 4);
-        ctx.fillStyle = '#F0873C';
+    drawSquareBtn(ctx, exports.HUD_BTNS.pause, 'pause');
+    drawSquareBtn(ctx, exports.HUD_BTNS.settings, 'settings', config_1.FEEDBACK.vibrate);
+    drawCatHouseEntry(ctx, s);
+}
+function drawSquareBtn(ctx, R, kind, on = true) {
+    panel(ctx, R.x, R.y, R.w, R.h, 11);
+    const cx = R.x + R.w / 2;
+    const cy = R.y + R.h / 2;
+    ctx.save();
+    ctx.strokeStyle = on ? '#8A6A52' : 'rgba(138,106,82,0.42)';
+    ctx.fillStyle = on ? '#8A6A52' : 'rgba(138,106,82,0.42)';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    if (kind === 'pause') {
+        ctx.beginPath();
+        ctx.moveTo(cx - 5, cy - 6);
+        ctx.lineTo(cx - 5, cy + 6);
+        ctx.moveTo(cx + 5, cy - 6);
+        ctx.lineTo(cx + 5, cy + 6);
+        ctx.stroke();
+    }
+    else {
+        for (let i = -1; i <= 1; i++) {
+            const y = cy + i * 6;
+            ctx.beginPath();
+            ctx.moveTo(cx - 7, y);
+            ctx.lineTo(cx + 7, y);
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(cx + (i === 0 ? 3 : -3), y, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    ctx.restore();
+}
+function hitHudBtn(x, y) {
+    for (const k of ['pause', 'settings']) {
+        const R = exports.HUD_BTNS[k];
+        if (x >= R.x && x <= R.x + R.w && y >= R.y && y <= R.y + R.h)
+            return k;
+    }
+    return '';
+}
+exports.PAUSE_PANEL = {
+    panel: { x: 46, y: 168, w: 283, h: 320 },
+    resume: { x: 74, y: 300, w: 227, h: 48 },
+    restart: { x: 74, y: 358, w: 227, h: 44 },
+    home: { x: 74, y: 412, w: 227, h: 44 },
+};
+function drawPauseOverlay(ctx, s) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(70,48,40,0.42)';
+    ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+    ctx.restore();
+    const P = exports.PAUSE_PANEL.panel;
+    panel(ctx, P.x, P.y, P.w, P.h, 22);
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,252,249,0.98)';
+    for (const dx of [-46, 46]) {
+        ctx.beginPath();
+        ctx.moveTo(config_1.DESIGN_WIDTH / 2 + dx - 26, P.y + 8);
+        ctx.lineTo(config_1.DESIGN_WIDTH / 2 + dx + 26, P.y + 8);
+        ctx.lineTo(config_1.DESIGN_WIDTH / 2 + dx, P.y - 30);
+        ctx.closePath();
         ctx.fill();
     }
-    ctx.fillStyle = 'rgba(91,75,72,0.55)';
-    ctx.font = '9px -apple-system, sans-serif';
-    ctx.fillText(`${s.stageProgress} / ${s.target}`, barX, G.y + 58);
-    drawCatHouseEntry(ctx, s);
+    ctx.restore();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#E8642F';
+    ctx.font = 'bold 21px -apple-system, sans-serif';
+    ctx.fillText('暂停中', config_1.DESIGN_WIDTH / 2, P.y + 52);
+    ctx.fillStyle = 'rgba(91,75,72,0.5)';
+    ctx.font = '10px -apple-system, sans-serif';
+    ctx.fillText(`第 ${s.stage} 关 · 当前 ${s.score} 分`, config_1.DESIGN_WIDTH / 2, P.y + 74);
+    ctx.save();
+    roundRect(ctx, P.x + 24, P.y + 92, P.w - 48, 36, 18);
+    ctx.fillStyle = 'rgba(255,235,216,0.92)';
+    ctx.fill();
+    ctx.restore();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#6B4A34';
+    ctx.font = 'bold 11px -apple-system, sans-serif';
+    ctx.fillText('震动反馈', P.x + 40, P.y + 114);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = config_1.FEEDBACK.vibrate ? '#E8642F' : 'rgba(91,75,72,0.42)';
+    ctx.fillText(config_1.FEEDBACK.vibrate ? '开' : '关', P.x + P.w - 40, P.y + 114);
+    const btn = (r, label, primary) => {
+        ctx.save();
+        roundRect(ctx, r.x, r.y, r.w, r.h, r.h / 2);
+        ctx.fillStyle = primary ? '#F0873C' : 'rgba(255,252,249,0.98)';
+        ctx.fill();
+        if (!primary) {
+            ctx.strokeStyle = 'rgba(233,186,160,0.9)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        }
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = primary ? '#ffffff' : '#8A6A52';
+        ctx.font = `bold ${primary ? 15 : 13}px -apple-system, sans-serif`;
+        ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+        ctx.restore();
+    };
+    btn(exports.PAUSE_PANEL.resume, '继续游戏', true);
+    btn(exports.PAUSE_PANEL.restart, '重开本关', false);
+    btn(exports.PAUSE_PANEL.home, '返回主页', false);
+}
+function hitPauseBtn(x, y) {
+    const P = exports.PAUSE_PANEL;
+    const vr = { x: P.panel.x + 24, y: P.panel.y + 92, w: P.panel.w - 48, h: 36 };
+    if (x >= vr.x && x <= vr.x + vr.w && y >= vr.y && y <= vr.y + vr.h)
+        return 'vibrate';
+    for (const k of ['resume', 'restart', 'home']) {
+        const R = P[k];
+        if (x >= R.x && x <= R.x + R.w && y >= R.y && y <= R.y + R.h)
+            return k;
+    }
+    return '';
 }
 function drawClearHud(ctx, s) {
     const ink = '#5B4B48';
@@ -2290,6 +2507,8 @@ function render(ctx, s) {
         drawVictory(ctx, s);
     if (s.status === 'over')
         drawOver(ctx, s);
+    if (s.pauseOpen && s.status === 'playing')
+        drawPauseOverlay(ctx, s);
     if (s.catHouseOpen)
         drawCatHouse(ctx, s);
     if (s.talentOpen)
@@ -2520,18 +2739,44 @@ function hitReadyStart(x, y) {
 }
 exports.CAT_HOUSE_LAYOUT = {
     cols: 3,
-    rows: 3,
-    cellW: 100,
-    cellH: 110,
-    gapX: 10,
-    gapY: 10,
-    top: 140,
-    prevBtn: { x: 26, y: 534, w: 42, h: 34 },
-    nextBtn: { x: config_1.DESIGN_WIDTH - 68, y: 534, w: 42, h: 34 },
-    closeBtn: { w: 200, h: 44, y: 584 },
+    rows: 4,
+    cellW: 104,
+    cellH: 88,
+    gapX: 8,
+    gapY: 8,
+    top: 112,
+    back: { x: 12, y: 20, w: 38, h: 38 },
+    tabs: { y: 72, h: 28, gap: 6 },
+    prevBtn: { x: 18, y: 496, w: 30, h: 26 },
+    nextBtn: { x: config_1.DESIGN_WIDTH - 48, y: 496, w: 30, h: 26 },
+    interact: { x: 24, y: 522, w: 150, h: 34 },
+    unlock: { x: 201, y: 522, w: 150, h: 34 },
+    closeBtn: { w: 200, h: 34, y: 566 },
 };
 exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT.cols * exports.CAT_HOUSE_LAYOUT.rows;
 exports.CAT_HOUSE_PAGES = Math.ceil(config_1.CAT_KINDS.length / exports.CATS_PER_PAGE);
+function catKindIndices(filter = 'all') {
+    const out = [];
+    for (let i = 0; i < config_1.CAT_KINDS.length; i++) {
+        if (filter === 'all' || config_1.CAT_SERIES[i] === filter)
+            out.push(i);
+    }
+    return out;
+}
+function catHousePages(filter = 'all') {
+    return Math.max(1, Math.ceil(catKindIndices(filter).length / exports.CATS_PER_PAGE));
+}
+function catTabRects() {
+    const L = exports.CAT_HOUSE_LAYOUT;
+    const widths = config_1.CAT_SERIES_TABS.map((t) => (t.id === 'all' ? 64 : 78));
+    const total = widths.reduce((a, b) => a + b, 0) + L.tabs.gap * (widths.length - 1);
+    let x = (config_1.DESIGN_WIDTH - total) / 2;
+    return widths.map((w) => {
+        const r = { x, y: L.tabs.y, w, h: L.tabs.h };
+        x += w + L.tabs.gap;
+        return r;
+    });
+}
 function catHouseButtonRect(btn) {
     const x = (config_1.DESIGN_WIDTH - btn.w) / 2;
     return { x, y: btn.y, w: btn.w, h: btn.h };
@@ -2543,119 +2788,234 @@ function hitCatHouseClose(x, y) {
 function inRect(x, y, r) {
     return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 }
+const hitCatHouseBack = (x, y) => inRect(x, y, exports.CAT_HOUSE_LAYOUT.back);
+exports.hitCatHouseBack = hitCatHouseBack;
+const hitCatHouseInteract = (x, y) => inRect(x, y, exports.CAT_HOUSE_LAYOUT.interact);
+exports.hitCatHouseInteract = hitCatHouseInteract;
+const hitCatHouseUnlock = (x, y) => inRect(x, y, exports.CAT_HOUSE_LAYOUT.unlock);
+exports.hitCatHouseUnlock = hitCatHouseUnlock;
+function hitCatTab(x, y) {
+    const rects = catTabRects();
+    for (let i = 0; i < rects.length; i++)
+        if (inRect(x, y, rects[i]))
+            return i;
+    return -1;
+}
 const hitCatHousePrev = (x, y) => inRect(x, y, exports.CAT_HOUSE_LAYOUT.prevBtn);
 exports.hitCatHousePrev = hitCatHousePrev;
 const hitCatHouseNext = (x, y) => inRect(x, y, exports.CAT_HOUSE_LAYOUT.nextBtn);
 exports.hitCatHouseNext = hitCatHouseNext;
 function drawCatHouse(ctx, s) {
     const L = exports.CAT_HOUSE_LAYOUT;
+    const total = config_1.CAT_KINDS.length;
+    const owned = config_1.CAT_KINDS.filter((_, i) => (s.catCounts[i] || 0) > 0).length;
+    const ratio = owned / total;
+    const filter = s.catHouseFilter;
+    const list = catKindIndices(filter);
+    const pages = catHousePages(filter);
+    const page = Math.max(0, Math.min(pages - 1, s.catHousePage));
     ctx.save();
     const bg = ctx.createLinearGradient(0, 0, 0, config_1.DESIGN_HEIGHT);
-    bg.addColorStop(0, '#FFF9F2');
-    bg.addColorStop(1, '#FDEBDF');
+    bg.addColorStop(0, '#FFF9F1');
+    bg.addColorStop(0.6, '#FDEFE3');
+    bg.addColorStop(1, '#FCE6D6');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+    const B = L.back;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(B.x + B.w / 2, B.y + B.h / 2, B.w / 2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,252,249,0.92)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(233,186,160,0.7)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(B.x + 23, B.y + 11);
+    ctx.lineTo(B.x + 14, B.y + 19);
+    ctx.lineTo(B.x + 23, B.y + 27);
+    ctx.strokeStyle = '#8A6A52';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(config_1.DESIGN_WIDTH / 2, 52);
+    ctx.rotate(-0.015);
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#7A5A46';
-    ctx.font = 'bold 22px -apple-system, sans-serif';
-    ctx.fillText(`猫舍收藏 (${config_1.CAT_KINDS.filter((_, i) => (s.catCounts[i] || 0) > 0).length}/${config_1.CAT_KINDS.length})`, config_1.DESIGN_WIDTH / 2, 78);
-    ctx.fillStyle = 'rgba(122,90,70,0.6)';
-    ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText(`已养 ${s.cats} / ${s.catCap} 只猫 · 每品种最多 ${config_1.CAT_CAP_PER_KIND} 只`, config_1.DESIGN_WIDTH / 2, 102);
-    const page = Math.max(0, Math.min(exports.CAT_HOUSE_PAGES - 1, s.catHousePage));
-    const start = page * exports.CATS_PER_PAGE;
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 23px -apple-system, sans-serif';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(255,255,255,0.96)';
+    ctx.strokeText('猫舍收藏', -34, 0);
+    ctx.fillStyle = '#8A5A3C';
+    ctx.fillText('猫舍收藏', -34, 0);
+    ctx.font = 'bold 15px -apple-system, sans-serif';
+    ctx.lineWidth = 4;
+    ctx.strokeText(`(${owned}/${total})`, 62, 3);
+    ctx.fillStyle = '#E8873C';
+    ctx.fillText(`(${owned}/${total})`, 62, 3);
+    ctx.restore();
+    const rects = catTabRects();
+    config_1.CAT_SERIES_TABS.forEach((t, i) => {
+        const r = rects[i];
+        const active = t.id === filter;
+        ctx.save();
+        roundRect(ctx, r.x, r.y, r.w, r.h, r.h / 2);
+        if (active) {
+            const g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+            g.addColorStop(0, '#F7A45C');
+            g.addColorStop(1, '#EE7F3A');
+            ctx.fillStyle = g;
+            ctx.fill();
+        }
+        else {
+            ctx.fillStyle = 'rgba(255,252,249,0.94)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(240,205,180,0.9)';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+        }
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = active ? '#ffffff' : '#8A6A52';
+        ctx.font = `bold ${active ? 12.5 : 11.5}px -apple-system, sans-serif`;
+        ctx.fillText(t.label, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+        ctx.restore();
+    });
     const gridW = L.cols * L.cellW + (L.cols - 1) * L.gapX;
     const left = (config_1.DESIGN_WIDTH - gridW) / 2;
+    const start = page * exports.CATS_PER_PAGE;
     for (let k = 0; k < exports.CATS_PER_PAGE; k++) {
-        const i = start + k;
-        if (i >= config_1.CAT_KINDS.length)
+        const seq = start + k;
+        if (seq >= list.length)
             break;
+        const i = list[seq];
+        const kind = config_1.CAT_KINDS[i];
+        const n = s.catCounts[i] || 0;
         const col = k % L.cols;
         const row = Math.floor(k / L.cols);
         const x = left + col * (L.cellW + L.gapX);
         const y = L.top + row * (L.cellH + L.gapY);
-        const kind = config_1.CAT_KINDS[i];
-        const owned = s.catCounts[i] || 0;
-        const full = owned >= config_1.CAT_CAP_PER_KIND;
-        const cardImg = owned === 0 ? s.uiImages.card_lock : full ? s.uiImages.card_on : s.uiImages.card_off;
-        if (cardImg) {
-            ctx.drawImage(cardImg, x, y, L.cellW, L.cellH);
+        const cx = x + L.cellW / 2;
+        const locked = n === 0;
+        const full = n >= config_1.CAT_CAP_PER_KIND;
+        ctx.save();
+        roundRect(ctx, x, y, L.cellW, L.cellH, 12);
+        ctx.fillStyle = locked ? 'rgba(240,230,220,0.92)' : '#FFFDFA';
+        ctx.fill();
+        ctx.strokeStyle = locked
+            ? 'rgba(206,180,158,0.75)'
+            : full
+                ? 'rgba(240,135,60,0.95)'
+                : 'rgba(243,201,172,0.95)';
+        ctx.lineWidth = full ? 2.4 : 1.6;
+        ctx.stroke();
+        ctx.restore();
+        const faceR = 26;
+        const faceY = y + 38;
+        if (locked) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, faceY, faceR, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(214,196,180,0.75)';
+            ctx.fill();
+            ctx.restore();
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = 'rgba(255,255,255,0.92)';
+            ctx.font = 'bold 24px -apple-system, sans-serif';
+            ctx.fillText('?', cx, faceY + 1);
+            ctx.restore();
         }
         else {
-            roundRect(ctx, x, y, L.cellW, L.cellH, 12);
-            ctx.fillStyle = owned > 0 ? '#FFF1E8' : 'rgba(91,75,72,0.05)';
-            ctx.fill();
-        }
-        const cx = x + L.cellW / 2;
-        const cy = y + L.cellH * 0.42;
-        const art = s.catImages[i];
-        if (owned > 0) {
+            const art = s.catImages[i];
             if (art) {
-                const r = 27;
-                ctx.save();
-                ctx.beginPath();
-                ctx.arc(cx, cy, r, 0, Math.PI * 2);
-                ctx.closePath();
-                ctx.clip();
-                ctx.drawImage(art, cx - r, cy - r, r * 2, r * 2);
-                ctx.restore();
+                ctx.drawImage(art, cx - faceR, faceY - faceR, faceR * 2, faceR * 2);
             }
             else {
-                drawCatFace(ctx, cx, cy, 20, kind.body, kind.ear);
+                drawCatFace(ctx, cx, faceY, faceR * 0.9, kind.body, kind.ear);
             }
         }
-        else {
-            ctx.fillStyle = 'rgba(255,255,255,0.85)';
-            ctx.font = 'bold 18px -apple-system, sans-serif';
-            ctx.fillText('?', cx, cy + 8);
-        }
         ctx.textAlign = 'center';
-        if (owned > 0) {
-            ctx.fillStyle = '#7A5A46';
-            ctx.font = 'bold 12px -apple-system, sans-serif';
-            ctx.fillText(kind.name, cx, y + L.cellH - 24);
-            ctx.fillStyle = full ? '#EF7A3C' : 'rgba(122,90,70,0.55)';
-            ctx.font = 'bold 10px -apple-system, sans-serif';
-            ctx.fillText(`${owned}/${config_1.CAT_CAP_PER_KIND}`, cx, y + L.cellH - 10);
-        }
-    }
-    const barW = 280;
-    const barX = (config_1.DESIGN_WIDTH - barW) / 2;
-    const barY = 500;
-    const bar = s.uiImages.progress_bar;
-    if (bar) {
-        ctx.drawImage(bar, barX, barY, barW, 12);
-        const ratio = Math.max(0, Math.min(1, config_1.CAT_KINDS.filter((_, i) => (s.catCounts[i] || 0) > 0).length / config_1.CAT_KINDS.length));
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = locked ? 'rgba(138,116,100,0.7)' : '#7A5A46';
+        ctx.font = 'bold 10.5px -apple-system, sans-serif';
+        ctx.fillText(kind.name, cx, y + L.cellH - 8);
+        const tag = locked ? '未解锁' : full ? '已集满' : '已收集';
         ctx.save();
-        roundRect(ctx, barX + 3, barY + 3, Math.max(6, (barW - 6) * ratio), 6, 3);
-        ctx.fillStyle = '#F5A352';
+        ctx.font = 'bold 8px -apple-system, sans-serif';
+        const tw = ctx.measureText(tag).width + 9;
+        const tx = x + L.cellW - tw - 4;
+        const ty = y + 4;
+        roundRect(ctx, tx, ty, tw, 13, 6.5);
+        ctx.fillStyle = locked ? 'rgba(214,196,180,0.92)' : freeTagColor(full);
         ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = locked ? 'rgba(255,255,255,0.95)' : '#ffffff';
+        ctx.fillText(tag, tx + tw / 2, ty + 7);
         ctx.restore();
     }
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(122,90,70,0.6)';
-    ctx.font = '10px -apple-system, sans-serif';
-    ctx.fillText('合成更高阶的球，就能解锁新猫', config_1.DESIGN_WIDTH / 2, barY + 20);
-    if (exports.CAT_HOUSE_PAGES > 1) {
-        drawArrow(ctx, L.prevBtn, page > 0 ? '#7A5A46' : 'rgba(91,75,72,0.18)', -1);
-        drawArrow(ctx, L.nextBtn, page < exports.CAT_HOUSE_PAGES - 1 ? '#7A5A46' : 'rgba(91,75,72,0.18)', 1);
-        ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(122,90,70,0.6)';
-        ctx.font = '12px -apple-system, sans-serif';
-        ctx.fillText(`${page + 1} / ${exports.CAT_HOUSE_PAGES}`, config_1.DESIGN_WIDTH / 2, L.prevBtn.y + 21);
+    if (pages > 1) {
+        drawArrow(ctx, L.prevBtn, page > 0 ? '#8A6A52' : 'rgba(91,75,72,0.16)', -1);
+        drawArrow(ctx, L.nextBtn, page < pages - 1 ? '#8A6A52' : 'rgba(91,75,72,0.16)', 1);
     }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(122,90,70,0.72)';
+    ctx.font = '10.5px -apple-system, sans-serif';
+    const pct = Math.round(ratio * 100);
+    ctx.fillText(pages > 1
+        ? `当前解锁进度: ${pct}% · ${page + 1}/${pages} 页 · 解锁更多猫咪获得专属特权！`
+        : `当前解锁进度: ${pct}% · 解锁更多猫咪获得专属特权！`, config_1.DESIGN_WIDTH / 2, 512);
+    const btn = (r, label, primary) => {
+        ctx.save();
+        roundRect(ctx, r.x, r.y, r.w, r.h, r.h / 2);
+        if (primary) {
+            const g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+            g.addColorStop(0, '#F9A85F');
+            g.addColorStop(1, '#EE7F3A');
+            ctx.fillStyle = g;
+            ctx.fill();
+            ctx.shadowColor = 'rgba(226,110,50,0.28)';
+        }
+        else {
+            ctx.fillStyle = 'rgba(255,252,249,0.96)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(240,205,180,0.95)';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+        }
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = primary ? '#ffffff' : '#8A6A52';
+        ctx.font = 'bold 13px -apple-system, sans-serif';
+        ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+        ctx.restore();
+    };
+    btn(L.interact, '猫咪互动', false);
+    btn(L.unlock, '合成去解锁', true);
     const cl = catHouseButtonRect(L.closeBtn);
+    ctx.save();
     roundRect(ctx, cl.x, cl.y, cl.w, cl.h, cl.h / 2);
-    ctx.fillStyle = '#F0A24A';
+    ctx.fillStyle = 'rgba(255,252,249,0.86)';
     ctx.fill();
+    ctx.strokeStyle = 'rgba(233,186,160,0.75)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 15px -apple-system, sans-serif';
-    ctx.fillText('收起', config_1.DESIGN_WIDTH / 2, cl.y + cl.h / 2 + 1);
-    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(122,90,70,0.85)';
+    ctx.font = 'bold 13px -apple-system, sans-serif';
+    ctx.fillText('收起', cl.x + cl.w / 2, cl.y + cl.h / 2 + 0.5);
     ctx.restore();
+    ctx.restore();
+}
+function freeTagColor(full) {
+    return full ? 'rgba(240,135,60,0.95)' : 'rgba(168,196,150,0.95)';
 }
 function drawArrow(ctx, r, color, dir) {
     ctx.beginPath();
@@ -2741,22 +3101,19 @@ function drawStar(ctx, cx, cy, r, on) {
         ctx.fill();
     }
 }
-function drawVictory(ctx, s) {
-    const V = exports.RESULT_VICTORY;
-    const P = V.panel;
-    ctx.save();
-    ctx.fillStyle = 'rgba(58,40,34,0.42)';
-    ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
-    const ribbonY = 22;
+function fmtNum(n) {
+    return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+function drawRibbon(ctx, title, sub, y = 22, h = 58) {
     ctx.save();
     for (const dir of [-1, 1]) {
-        const ex = config_1.DESIGN_WIDTH / 2 + dir * 132;
+        const ex = dir < 0 ? 30 : config_1.DESIGN_WIDTH - 30;
         ctx.beginPath();
-        ctx.moveTo(ex, ribbonY + 6);
-        ctx.lineTo(ex + dir * 34, ribbonY + 18);
-        ctx.lineTo(ex, ribbonY + 52);
+        ctx.moveTo(ex, y + 8);
+        ctx.lineTo(ex + dir * 28, y + 20);
+        ctx.lineTo(ex, y + h - 4);
         ctx.closePath();
-        ctx.fillStyle = '#E08C33';
+        ctx.fillStyle = '#D98429';
         ctx.fill();
     }
     ctx.restore();
@@ -2764,9 +3121,9 @@ function drawVictory(ctx, s) {
     ctx.shadowColor = 'rgba(160,90,30,0.35)';
     ctx.shadowBlur = 10;
     ctx.shadowOffsetY = 3;
-    roundRect(ctx, 32, ribbonY, config_1.DESIGN_WIDTH - 64, 58, 12);
-    const rg = ctx.createLinearGradient(0, ribbonY, 0, ribbonY + 58);
-    rg.addColorStop(0, '#FBD98C');
+    roundRect(ctx, 30, y, config_1.DESIGN_WIDTH - 60, h, 12);
+    const rg = ctx.createLinearGradient(0, y, 0, y + h);
+    rg.addColorStop(0, '#FCE09A');
     rg.addColorStop(0.5, '#F5BE55');
     rg.addColorStop(1, '#ECA43A');
     ctx.fillStyle = rg;
@@ -2776,19 +3133,35 @@ function drawVictory(ctx, s) {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#8A4A14';
     ctx.font = 'bold 21px -apple-system, sans-serif';
-    ctx.fillText('过关大吉！', config_1.DESIGN_WIDTH / 2, ribbonY + 21);
-    ctx.font = 'bold 13px -apple-system, sans-serif';
-    ctx.fillText('合成大肥猫！', config_1.DESIGN_WIDTH / 2, ribbonY + 43);
-    for (const dir of [-1, 1]) {
-        const ex = config_1.DESIGN_WIDTH / 2 + dir * 122;
-        ctx.beginPath();
-        ctx.moveTo(ex - 28 * dir, P.y + 20);
-        ctx.lineTo(ex + 4 * dir, P.y - 22);
-        ctx.lineTo(ex + 28 * dir, P.y + 20);
-        ctx.closePath();
-        ctx.fillStyle = '#F3B183';
-        ctx.fill();
+    ctx.fillText(title, config_1.DESIGN_WIDTH / 2, y + (sub ? 21 : h / 2));
+    if (sub) {
+        ctx.font = 'bold 12.5px -apple-system, sans-serif';
+        ctx.fillText(sub, config_1.DESIGN_WIDTH / 2, y + 43);
     }
+}
+function drawCatEars(ctx, cx, topY, halfW, h, color) {
+    for (const dir of [-1, 1]) {
+        const ex = cx + dir * halfW;
+        ctx.beginPath();
+        ctx.moveTo(ex - dir * 26, topY + 14);
+        ctx.quadraticCurveTo(ex - dir * 10, topY - h, ex + dir * 6, topY + 2);
+        ctx.quadraticCurveTo(ex + dir * 16, topY + 10, ex + dir * 26, topY + 16);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+}
+function drawVictory(ctx, s) {
+    const V = exports.RESULT_VICTORY;
+    const P = V.panel;
+    ctx.save();
+    ctx.fillStyle = 'rgba(58,40,34,0.42)';
+    ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+    drawRibbon(ctx, '过关大吉！', '合成大肥猫！');
+    drawCatEars(ctx, config_1.DESIGN_WIDTH / 2, P.y, 122, 38, '#F6BE97');
     ctx.save();
     ctx.shadowColor = 'rgba(120,70,50,0.28)';
     ctx.shadowBlur = 18;
@@ -2808,14 +3181,18 @@ function drawVictory(ctx, s) {
     }
     ctx.textAlign = 'center';
     ctx.fillStyle = '#8A6449';
-    ctx.font = '12px -apple-system, sans-serif';
-    ctx.fillText('本关得分', config_1.DESIGN_WIDTH / 2, V.scoreY - 20);
+    ctx.font = 'bold 12px -apple-system, sans-serif';
+    ctx.font = 'bold 15px -apple-system, sans-serif';
+    ctx.fillStyle = '#8A6449';
+    ctx.fillText('本关得分：', config_1.DESIGN_WIDTH / 2 - 50, V.scoreY - 18);
     ctx.fillStyle = '#EF7A3C';
-    ctx.font = 'bold 26px -apple-system, sans-serif';
-    ctx.fillText(String(s.stageProgress), config_1.DESIGN_WIDTH / 2, V.scoreY + 6);
+    ctx.font = 'bold 23px -apple-system, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(fmtNum(s.stageProgress), config_1.DESIGN_WIDTH / 2 + 16, V.scoreY - 17);
+    ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(122,90,70,0.6)';
     ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText(`累计 ${s.score} 分 · 历史最高 ${s.best} 分`, config_1.DESIGN_WIDTH / 2, V.scoreY + 28);
+    ctx.fillText(`累计 ${fmtNum(s.score)} 分 · 历史最高 ${fmtNum(s.best)} 分`, config_1.DESIGN_WIDTH / 2, V.scoreY + 28);
     const R = V.reward;
     roundRect(ctx, R.x, R.y, R.w, R.h, 14);
     ctx.fillStyle = '#FFF1E0';
@@ -2827,18 +3204,42 @@ function drawVictory(ctx, s) {
     ctx.font = 'bold 11px -apple-system, sans-serif';
     ctx.fillText('获得奖励', R.x + R.w / 2, R.y + 16);
     const cells = [
-        ['本关得分', `+${s.stageProgress}`],
+        ['本关得分', `+${fmtNum(s.stageProgress)}`],
         ['小猫', s.catFlash > 0 ? '+1' : '0'],
-        ['下一关目标', String((0, config_1.stageTarget)(s.stage + 1))],
+        ['下一关目标', fmtNum((0, config_1.stageTarget)(s.stage + 1))],
     ];
     cells.forEach((c, i) => {
         const cx = R.x + R.w * (i + 0.5) / 3;
+        const iy = R.y + 40;
+        if (i === 0) {
+            drawStar(ctx, cx - 24, iy + 4, 9, true);
+        }
+        else if (i === 1) {
+            drawCatChip(ctx, cx - 24, iy + 4, 9, s);
+        }
+        else {
+            ctx.save();
+            ctx.strokeStyle = '#E8955A';
+            ctx.fillStyle = '#F7B77E';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(cx - 28, iy - 6);
+            ctx.lineTo(cx - 28, iy + 12);
+            ctx.moveTo(cx - 28, iy - 6);
+            ctx.lineTo(cx - 16, iy - 1);
+            ctx.lineTo(cx - 28, iy + 4);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+        ctx.textAlign = 'left';
         ctx.fillStyle = '#EF7A3C';
         ctx.font = 'bold 15px -apple-system, sans-serif';
-        ctx.fillText(c[1], cx, R.y + 52);
+        ctx.fillText(c[1], cx - 12, R.y + 46);
         ctx.fillStyle = 'rgba(122,90,70,0.6)';
         ctx.font = '10px -apple-system, sans-serif';
-        ctx.fillText(c[0], cx, R.y + 74);
+        ctx.fillText(c[0], cx - 12, R.y + 66);
     });
     const U = V.unlock;
     roundRect(ctx, U.x, U.y, U.w, U.h, 22);
@@ -2871,14 +3272,19 @@ function drawVictory(ctx, s) {
     ctx.font = 'bold 17px -apple-system, sans-serif';
     ctx.fillText('下一关', N.x + N.w / 2, N.y + N.h / 2 + 1);
     const SH = V.share;
+    const shg = ctx.createLinearGradient(0, SH.y, 0, SH.y + SH.h);
+    shg.addColorStop(0, '#FFBFC9');
+    shg.addColorStop(1, '#F2909F');
     roundRect(ctx, SH.x, SH.y, SH.w, SH.h, SH.h / 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.fillStyle = shg;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(240,170,110,0.6)';
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.fillStyle = '#B57A46';
     ctx.font = 'bold 11px -apple-system, sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 13px -apple-system, sans-serif';
     ctx.fillText('分享', SH.x + SH.w / 2, SH.y + SH.h / 2 + 1);
     ctx.fillStyle = 'rgba(255,248,240,0.85)';
     ctx.font = '10px -apple-system, sans-serif';
@@ -2892,16 +3298,7 @@ function drawOver(ctx, s) {
     ctx.save();
     ctx.fillStyle = 'rgba(58,40,34,0.46)';
     ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
-    for (const dir of [-1, 1]) {
-        const ex = config_1.DESIGN_WIDTH / 2 + dir * 126;
-        ctx.beginPath();
-        ctx.moveTo(ex - 30 * dir, P.y + 22);
-        ctx.lineTo(ex + 4 * dir, P.y - 24);
-        ctx.lineTo(ex + 30 * dir, P.y + 22);
-        ctx.closePath();
-        ctx.fillStyle = '#F3B183';
-        ctx.fill();
-    }
+    drawCatEars(ctx, config_1.DESIGN_WIDTH / 2, P.y, 126, 40, '#F6BE97');
     ctx.save();
     ctx.shadowColor = 'rgba(120,70,50,0.3)';
     ctx.shadowBlur = 20;
@@ -2913,7 +3310,11 @@ function drawOver(ctx, s) {
     ctx.save();
     roundRect(ctx, P.x, P.y, P.w, P.h, 26);
     ctx.clip();
-    ctx.fillStyle = '#F2A26B';
+    const bandG = ctx.createLinearGradient(0, P.y, 0, P.y + O.band.h);
+    bandG.addColorStop(0, '#FCE09A');
+    bandG.addColorStop(0.55, '#F5BE55');
+    bandG.addColorStop(1, '#ECA43A');
+    ctx.fillStyle = bandG;
     ctx.fillRect(P.x, P.y, P.w, O.band.h);
     ctx.restore();
     roundRect(ctx, P.x, P.y, P.w, P.h, 26);
@@ -2922,7 +3323,7 @@ function drawOver(ctx, s) {
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#8A4A14';
     ctx.font = 'bold 21px -apple-system, sans-serif';
     ctx.fillText('满员啦！', P.x + P.w / 2 - 26, P.y + 28);
     drawCatChip(ctx, P.x + P.w - 44, P.y + 28, 15, s);
@@ -2960,11 +3361,11 @@ function drawOver(ctx, s) {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#8A6449';
     ctx.font = 'bold 12px -apple-system, sans-serif';
-    ctx.fillText(`最终得分 ${s.score}`, D.x + 14, D.y + 22);
+    ctx.fillText(`最终得分 ${fmtNum(s.score)}`, D.x + 14, D.y + 22);
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(122,90,70,0.6)';
     ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText(`历史最高 ${s.best}`, D.x + D.w - 14, D.y + 22);
+    ctx.fillText(`历史最高 ${fmtNum(s.best)}`, D.x + D.w - 14, D.y + 22);
     const ratio = Math.max(0, Math.min(1, s.stageProgress / Math.max(1, s.target)));
     const barX = D.x + 14;
     const barW = D.w - 28;
