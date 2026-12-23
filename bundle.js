@@ -45,13 +45,13 @@ exports.DESIGN_WIDTH = 375;
 exports.DESIGN_HEIGHT = 667;
 exports.LEVELS = [
     { r: 0, color: '#FFFFFF', name: '空' },
-    { r: 14, color: '#FFD9C7', name: '小奶猫' },
-    { r: 21, color: '#F6D6E4', name: '布偶猫' },
-    { r: 32, color: '#FFE9AE', name: '三花猫' },
-    { r: 46, color: '#BBD5E8', name: '蓝猫' },
-    { r: 66, color: '#FFC08A', name: '橘猫' },
-    { r: 96, color: '#C9B8F2', name: '大胖猫' },
-    { r: 138, color: '#F79A7A', name: '大肥猫' },
+    { r: 13, color: '#FFD9C7', name: '小奶猫' },
+    { r: 19, color: '#F6D6E4', name: '布偶猫' },
+    { r: 28, color: '#FFE9AE', name: '三花猫' },
+    { r: 41, color: '#BBD5E8', name: '蓝猫' },
+    { r: 59, color: '#FFC08A', name: '橘猫' },
+    { r: 86, color: '#C9B8F2', name: '大胖猫' },
+    { r: 124, color: '#F79A7A', name: '大肥猫' },
 ];
 exports.MAX_LEVEL = exports.LEVELS.length - 1;
 exports.SPAWN_LEVELS = [1, 1, 2, 2, 3];
@@ -78,7 +78,7 @@ function stageTarget(stage) {
     return exports.STAGE.baseTarget + exports.STAGE.targetStep * n + exports.STAGE.targetAccel * n * n;
 }
 exports.RULES = {
-    dangerLineY: 168,
+    dangerLineY: 174,
     dangerGraceSec: 1.6,
     dropCooldownSec: 0.42,
 };
@@ -592,9 +592,9 @@ const chain_1 = require("./chain");
 const W = {
     width: config_1.DESIGN_WIDTH,
     height: config_1.DESIGN_HEIGHT,
-    left: 32,
-    right: 326,
-    groundY: 500,
+    left: 43,
+    right: 302,
+    groundY: 522,
     gravity: config_1.PHYSICS.gravity,
     restitution: config_1.PHYSICS.restitution,
     airFriction: config_1.PHYSICS.airFriction,
@@ -982,8 +982,11 @@ class GameState {
         this.drumLeft = 0;
     }
     setAim(x) {
+        var _a, _b;
         const r = radiusOf(this.nextLevel);
-        this.aimX = Math.max(r, Math.min(W.width - r, x));
+        const l = (_a = W.left) !== null && _a !== void 0 ? _a : 0;
+        const rt = (_b = W.right) !== null && _b !== void 0 ? _b : W.width;
+        this.aimX = Math.max(l + r, Math.min(rt - r, x));
     }
     get aimY() {
         return config_1.RULES.dangerLineY + radiusOf(this.nextLevel) + config_1.LAYOUT.aimGap;
@@ -3307,7 +3310,7 @@ function drawHome(ctx, s) {
     ctx.fillText('点住左右拖动瞄准，松手落球 · 两只同款猫会合成', config_1.DESIGN_WIDTH / 2, py + 11);
     ctx.fillStyle = 'rgba(91,75,72,0.28)';
     ctx.font = '8px -apple-system, sans-serif';
-    ctx.fillText('v0.0.15', config_1.DESIGN_WIDTH / 2, py + 35);
+    ctx.fillText('v0.0.16', config_1.DESIGN_WIDTH / 2, py + 35);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
 }
