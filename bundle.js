@@ -65,7 +65,7 @@ exports.PHYSICS = {
     maxStepDistance: 6,
 };
 exports.LAYOUT = {
-    hudHeight: 84,
+    hudHeight: 96,
     aimGap: 6,
 };
 exports.STAGE = {
@@ -1316,7 +1316,7 @@ CAT_ART_FILES.forEach((file, idx) => {
 });
 for (let lv = 1; lv <= 7; lv++) {
     const idx = lv;
-    (0, adapter_1.loadImage)(`assets/art/ball/${idx}.png`).then((img) => {
+    (0, adapter_1.loadImage)(`assets/art/ball3/${idx}.png`).then((img) => {
         if (img)
             state.ballImages[idx] = img;
     });
@@ -1841,13 +1841,13 @@ function roundRect(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 exports.HUD_CARDS = {
-    score: { x: 12, y: 10, w: 160, h: 62 },
-    next: { x: 180, y: 10, w: 68, h: 62 },
-    stage: { x: 256, y: 10, w: 107, h: 62 },
+    score: { x: 12, y: 10, w: 160, h: 74 },
+    next: { x: 180, y: 10, w: 68, h: 74 },
+    stage: { x: 256, y: 10, w: 107, h: 74 },
 };
-exports.JAR = { x: 10, y: 84, w: 326, h: 502, r: 26 };
-exports.EVO = { x: 12, y: 594, w: 351, h: 40 };
-exports.TALENT_STRIP = { x: 12, y: 640, w: 351, h: 18 };
+exports.JAR = { x: 10, y: 96, w: 326, h: 490, r: 26 };
+exports.EVO = { x: 12, y: 592, w: 351, h: 52 };
+exports.TALENT_STRIP = { x: 12, y: 648, w: 351, h: 16 };
 function panel(ctx, x, y, w, h, r, fill = 'rgba(255,252,249,0.94)') {
     ctx.save();
     ctx.shadowColor = 'rgba(198,142,124,0.22)';
@@ -1939,8 +1939,8 @@ function drawJar(ctx, s) {
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.restore();
-    const cx = J.x + 30;
-    const cy = J.y;
+    const cx = J.x + 32;
+    const cy = J.y + 4;
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, 16.5, 0, Math.PI * 2);
@@ -1950,7 +1950,7 @@ function drawJar(ctx, s) {
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
-    drawBall(ctx, cx, cy, 13.5, config_1.LEVELS[0].color, 1, 0, s.ballImage(1));
+    drawBall(ctx, cx, cy, 15, config_1.LEVELS[0].color, 1, 0, s.ballImage(1));
 }
 function drawHud(ctx, s) {
     if (s.mode === 'clear') {
@@ -1967,13 +1967,13 @@ function drawHud(ctx, s) {
     ctx.textAlign = 'left';
     ctx.fillStyle = mute;
     ctx.font = '10px -apple-system, sans-serif';
-    ctx.fillText('当前得分', S.x + 13, S.y + 17);
+    ctx.fillText('当前得分', S.x + 13, S.y + 18);
     ctx.fillStyle = accent;
-    ctx.font = 'bold 25px -apple-system, sans-serif';
-    ctx.fillText(String(s.score), S.x + 13, S.y + 43);
+    ctx.font = 'bold 29px -apple-system, sans-serif';
+    ctx.fillText(String(s.score), S.x + 13, S.y + 50);
     ctx.fillStyle = 'rgba(91,75,72,0.42)';
     ctx.font = '9px -apple-system, sans-serif';
-    ctx.fillText(`历史最高 ${s.best}`, S.x + 13, S.y + 56);
+    ctx.fillText(`历史最高 ${s.best}`, S.x + 13, S.y + 66);
     panel(ctx, N.x, N.y, N.w, N.h, 16);
     const preview = s.previewLevels;
     ctx.textAlign = 'center';
@@ -1981,30 +1981,30 @@ function drawHud(ctx, s) {
     ctx.font = '9px -apple-system, sans-serif';
     ctx.fillText('下一只', N.x + N.w / 2, N.y + 16);
     if (preview.length > 0) {
-        drawBall(ctx, N.x + N.w / 2, N.y + 38, 13.5, config_1.LEVELS[Math.min(preview[0], config_1.MAX_LEVEL)].color, 1, 0, s.ballImage(preview[0]));
+        drawBall(ctx, N.x + N.w / 2, N.y + 44, 13.5, config_1.LEVELS[Math.min(preview[0], config_1.MAX_LEVEL)].color, 1, 0, s.ballImage(preview[0]));
     }
     if (preview.length > 1) {
-        drawBall(ctx, N.x + N.w - 12, N.y + N.h - 12, 8, config_1.LEVELS[Math.min(preview[1], config_1.MAX_LEVEL)].color, 0.9, 0, s.ballImage(preview[1]));
+        drawBall(ctx, N.x + N.w - 12, N.y + N.h - 13, 8, config_1.LEVELS[Math.min(preview[1], config_1.MAX_LEVEL)].color, 0.9, 0, s.ballImage(preview[1]));
     }
     panel(ctx, G.x, G.y, G.w, G.h, 16);
     ctx.textAlign = 'left';
     ctx.fillStyle = mute;
     ctx.font = '10px -apple-system, sans-serif';
-    ctx.fillText(`第 ${s.stage} 关`, G.x + 11, G.y + 17);
+    ctx.fillText(`第 ${s.stage} 关`, G.x + 11, G.y + 18);
     const barX = G.x + 11;
     const barW = G.w - 22;
     ctx.fillStyle = 'rgba(232,100,47,0.16)';
-    roundRect(ctx, barX, G.y + 25, barW, 7, 4);
+    roundRect(ctx, barX, G.y + 30, barW, 7, 4);
     ctx.fill();
     const ratio = Math.max(0, Math.min(1, s.stageProgress / Math.max(1, s.target)));
     if (ratio > 0) {
-        roundRect(ctx, barX, G.y + 25, Math.max(4, barW * ratio), 7, 4);
+        roundRect(ctx, barX, G.y + 30, Math.max(4, barW * ratio), 7, 4);
         ctx.fillStyle = '#F0873C';
         ctx.fill();
     }
     ctx.fillStyle = 'rgba(91,75,72,0.55)';
     ctx.font = '9px -apple-system, sans-serif';
-    ctx.fillText(`${s.stageProgress} / ${s.target}`, barX, G.y + 51);
+    ctx.fillText(`${s.stageProgress} / ${s.target}`, barX, G.y + 58);
     drawCatHouseEntry(ctx, s);
 }
 function drawClearHud(ctx, s) {
@@ -2062,17 +2062,18 @@ function drawClearHud(ctx, s) {
 function drawEvolutionChain(ctx, s) {
     const E = exports.EVO;
     panel(ctx, E.x, E.y, E.w, E.h, 15, 'rgba(255,252,249,0.90)');
-    ctx.textAlign = 'left';
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(91,75,72,0.52)';
-    ctx.font = '9px -apple-system, sans-serif';
-    ctx.fillText('猫咪进化链', E.x + 11, E.y + 11);
-    const n = config_1.MAX_LEVEL + 1;
+    ctx.fillStyle = 'rgba(122,90,70,0.6)';
+    ctx.font = '8.5px -apple-system, sans-serif';
+    ctx.fillText('猫咪进化链', E.x + E.w / 2, E.y + 11);
+    const n = config_1.MAX_LEVEL;
     const step = (E.w - 26) / (n - 1);
-    const y = E.y + 26;
-    for (let lv = 0; lv <= config_1.MAX_LEVEL; lv++) {
-        const x = E.x + 13 + lv * step;
-        const rv = 6 + (lv / config_1.MAX_LEVEL) * 3.2;
+    const y = E.y + 33;
+    for (let i = 0; i < n; i++) {
+        const lv = i + 1;
+        const x = E.x + 13 + i * step;
+        const rv = 10.5 + (i / (n - 1)) * 5;
         drawBall(ctx, x, y, rv, config_1.LEVELS[lv].color, 1, 0, s.ballImage(lv));
         if (lv < config_1.MAX_LEVEL) {
             ctx.fillStyle = 'rgba(91,75,72,0.22)';
@@ -2203,6 +2204,18 @@ function render(ctx, s) {
         ctx.moveTo(exports.JAR.x + 14, dangerY);
         ctx.lineTo(exports.JAR.x + exports.JAR.w - 14, dangerY);
         ctx.stroke();
+        ctx.restore();
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '9px -apple-system, sans-serif';
+        const label = '警戒线';
+        const lw = ctx.measureText(label).width + 12;
+        ctx.fillStyle = 'rgba(253,240,236,0.92)';
+        roundRect(ctx, config_1.DESIGN_WIDTH / 2 - lw / 2, dangerY - 7, lw, 14, 7);
+        ctx.fill();
+        ctx.fillStyle = `rgba(214,96,80,${dangerAlpha + 0.34})`;
+        ctx.fillText(label, config_1.DESIGN_WIDTH / 2, dangerY + 0.5);
         ctx.restore();
         for (const bx of [exports.JAR.x + 14, exports.JAR.x + exports.JAR.w - 14]) {
             ctx.save();
@@ -2992,9 +3005,23 @@ function drawOver(ctx, s) {
     ctx.fillStyle = '#B57A46';
     ctx.font = 'bold 14px -apple-system, sans-serif';
     ctx.fillText('从第 1 关重新开始', AG.x + AG.w / 2, AG.y + AG.h / 2 + 1);
-    ctx.fillStyle = 'rgba(122,90,70,0.75)';
-    ctx.font = '12px -apple-system, sans-serif';
-    ctx.fillText('返回主页', config_1.DESIGN_WIDTH / 2, P.y + O.homeY);
+    const hw = 118;
+    const hh = 30;
+    const hx = (config_1.DESIGN_WIDTH - hw) / 2;
+    const hy = P.y + O.homeY;
+    roundRect(ctx, hx, hy, hw, hh, hh / 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(214,176,146,0.8)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    const homeIcon = s.uiImages.icon_home;
+    if (homeIcon)
+        ctx.drawImage(homeIcon, hx + 18, hy + hh / 2 - 8, 16, 16);
+    ctx.fillStyle = '#A9713F';
+    ctx.font = 'bold 12px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('返回主页', hx + hw / 2 + 8, hy + hh / 2 + 1);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
 }
@@ -3053,14 +3080,14 @@ function drawComboAndToast(ctx, s) {
     }
 }
 exports.SIDE_BAR = {
-    x: 355,
-    r: 17,
+    x: 348,
+    r: 18,
     items: [
-        { kind: 'shake', y: 204, label: '震动' },
-        { kind: 'undo', y: 262, label: '回退' },
-        { kind: 'drum', y: 320, label: '滚筒' },
-        { kind: 'restart', y: 378, label: '重开' },
-        { kind: 'home', y: 436, label: '主页' },
+        { kind: 'shake', y: 196, label: '震动' },
+        { kind: 'undo', y: 268, label: '回退' },
+        { kind: 'drum', y: 340, label: '滚筒' },
+        { kind: 'restart', y: 412, label: '重开' },
+        { kind: 'home', y: 484, label: '主页' },
     ],
 };
 function drawItemIcon(ctx, kind, cx, cy, color) {
