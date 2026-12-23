@@ -36,7 +36,7 @@
 __def("config.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CAT_SERIES_TABS = exports.CAT_SERIES = exports.TALENT_SLOTS = exports.TALENT_GROUPS = exports.TALENT_UNLOCK_COUNT = exports.ITEMS = exports.PREVIEW = exports.COMBO = exports.CLEAR = exports.SHARE_TITLES = exports.FEEDBACK = exports.CAT_TOTAL_CAP = exports.CAT_CAP_PER_KIND = exports.CAT_COLORS = exports.CAT_KINDS = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.DEAL_OFF = exports.DEAL_COUNT = exports.RARITY_ORDER = exports.RARITY = exports.CAT_RARITY = exports.CAT_SERIES_TABS = exports.CAT_SERIES = exports.TALENT_SLOTS = exports.TALENT_GROUPS = exports.TALENT_UNLOCK_COUNT = exports.ITEMS = exports.PREVIEW = exports.COMBO = exports.CLEAR = exports.SHARE_TITLES = exports.FEEDBACK = exports.CAT_TOTAL_CAP = exports.CAT_CAP_PER_KIND = exports.CAT_COLORS = exports.CAT_KINDS = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
 exports.stageTarget = stageTarget;
 exports.pickOverLine = pickOverLine;
 exports.shareTitle = shareTitle;
@@ -243,6 +243,47 @@ exports.CAT_SERIES_TABS = [
     { id: 'sweet', label: '甜品系' },
     { id: 'plant', label: '花草系' },
 ];
+exports.CAT_RARITY = [
+    'N',
+    'R',
+    'N',
+    'R',
+    'N',
+    'R',
+    'N',
+    'R',
+    'N',
+    'SR',
+    'R',
+    'N',
+    'N',
+    'N',
+    'R',
+    'R',
+    'R',
+    'N',
+    'SR',
+    'SR',
+    'SR',
+    'SR',
+    'R',
+    'N',
+    'SR',
+    'N',
+    'SSR',
+    'SSR',
+    'R',
+    'N',
+];
+exports.RARITY = {
+    N: { label: '普通', color: '#8A7A66', bg: '#F1E8DC', coin: 1200, fish: 8 },
+    R: { label: '稀有', color: '#3F72C4', bg: '#E1ECFB', coin: 3600, fish: 30 },
+    SR: { label: '史诗', color: '#8350C4', bg: '#EDE1FA', coin: 0, fish: 260 },
+    SSR: { label: '传说', color: '#B8852B', bg: '#FBF0D2', coin: 0, fish: 900 },
+};
+exports.RARITY_ORDER = ['N', 'R', 'SR', 'SSR'];
+exports.DEAL_COUNT = 3;
+exports.DEAL_OFF = 0.8;
 
 });
 
@@ -621,6 +662,12 @@ class GameState {
         this.catCounts = config_1.CAT_KINDS.map(() => 0);
         this.catVariant = 0;
         this.catHouseOpen = false;
+        this.shopOpen = false;
+        this.shopFilter = 'all';
+        this.shopPage = 0;
+        this.walletCoin = 0;
+        this.walletFish = 0;
+        this.rewardSettled = false;
         this.pauseOpen = false;
         this.catHouseFilter = 'all';
         this.catHousePage = 0;
@@ -657,6 +704,8 @@ class GameState {
         for (let i = 0; i < this.catCounts.length; i++) {
             this.catCounts[i] = Math.min(config_1.CAT_CAP_PER_KIND, storage.get(`cat${i}`) || 0);
         }
+        this.walletCoin = storage.get('coin') || 0;
+        this.walletFish = storage.get('fish') || 0;
         this.loadRoster();
         this.autoRoster();
         this.refillQueue();
@@ -696,6 +745,77 @@ class GameState {
         this.storage.set(`cat${kind}`, this.catCounts[kind]);
         return kind;
     }
+    get stageRewardCoin() {
+        return Math.max(0, Math.round(this.stageProgress));
+    }
+    get stageRewardFish() {
+        return Math.round(Math.max(0, this.stageProgress) / 40);
+    }
+    settleStageReward() {
+        if (this.rewardSettled)
+            return;
+        this.rewardSettled = true;
+        this.walletCoin += this.stageRewardCoin;
+        this.walletFish += this.stageRewardFish;
+        this.storage.set('coin', this.walletCoin);
+        this.storage.set('fish', this.walletFish);
+    }
+    get deals() {
+        const seed = this.todayKey || 1;
+        const out = [];
+        for (let i = 0; i < config_1.DEAL_COUNT; i++) {
+            const k = (seed + i * 7) % config_1.CAT_KINDS.length;
+            if (!out.includes(k))
+                out.push(k);
+        }
+        return out;
+    }
+    priceOf(kind) {
+        const rarity = config_1.CAT_RARITY[kind];
+        const meta = config_1.RARITY[rarity];
+        const off = this.deals.includes(kind);
+        const f = off ? config_1.DEAL_OFF : 1;
+        return {
+            coin: meta.coin ? Math.round(meta.coin * f) : 0,
+            fish: Math.round(meta.fish * f),
+            rarity,
+            off,
+        };
+    }
+    canBuy(kind) {
+        return !this.catHouseOwned(kind);
+    }
+    catHouseOwned(kind) {
+        return (this.catCounts[kind] || 0) >= config_1.CAT_CAP_PER_KIND;
+    }
+    buyCat(kind) {
+        if (this.catHouseOwned(kind))
+            return 'max';
+        const p = this.priceOf(kind);
+        if (p.coin > 0) {
+            if (this.walletCoin < p.coin)
+                return 'poor';
+            this.walletCoin -= p.coin;
+            this.storage.set('coin', this.walletCoin);
+        }
+        else {
+            if (this.walletFish < p.fish)
+                return 'poor';
+            this.walletFish -= p.fish;
+            this.storage.set('fish', this.walletFish);
+        }
+        this.catCounts[kind] += 1;
+        this.catVariant = kind;
+        this.storage.set(`cat${kind}`, this.catCounts[kind]);
+        this.catFlash = 1.2;
+        return 'ok';
+    }
+    shopKinds() {
+        const all = config_1.CAT_KINDS.map((_, i) => i);
+        if (this.shopFilter === 'all')
+            return all;
+        return all.filter((i) => config_1.CAT_RARITY[i] === this.shopFilter);
+    }
     get target() {
         return (0, config_1.stageTarget)(this.stage);
     }
@@ -713,6 +833,7 @@ class GameState {
         this.mode = 'merge';
         this.clearBoard();
         this.status = 'playing';
+        this.rewardSettled = false;
     }
     nextStage() {
         this.stage += 1;
@@ -731,6 +852,7 @@ class GameState {
         }
         this.mode = 'merge';
         this.status = 'playing';
+        this.rewardSettled = false;
     }
     startClearStage() {
         this.mode = 'clear';
@@ -751,6 +873,7 @@ class GameState {
         this.refillBudget = want;
         this.scatter(want);
         this.status = 'playing';
+        this.rewardSettled = false;
     }
     scatter(count) {
         var _a, _b;
@@ -792,6 +915,7 @@ class GameState {
         this.dangerTimer = 0;
         this.overLine = '';
         this.status = 'playing';
+        this.rewardSettled = false;
         return true;
     }
     restart() {
@@ -803,6 +927,7 @@ class GameState {
         this.mode = 'merge';
         this.clearBoard();
         this.status = 'playing';
+        this.rewardSettled = false;
     }
     checkBest() {
         const key = dayKey();
@@ -1151,6 +1276,7 @@ class GameState {
         if (this.stageProgress >= this.target) {
             this.status = 'stageClear';
             events.stageClear = true;
+            this.settleStageReward();
             if (this.hasTalent('cream') && this.grantCat() >= 0) {
                 events.catReward = true;
                 this.catFlash = 1.2;
@@ -1211,6 +1337,7 @@ class GameState {
             this.clearBonus = bonus;
         }
         this.status = 'stageClear';
+        this.settleStageReward();
         if (this.clearScore >= this.clearTarget) {
             const kind = this.grantCat();
             if (kind >= 0) {
@@ -1477,6 +1604,37 @@ function adRefill(kind) {
             return;
         }
     }
+    if (state.shopOpen) {
+        const stab = (0, renderer_1.hitShopTab)(p.x, p.y);
+        if (stab >= 0) {
+            state.shopFilter = renderer_1.SHOP_TABS[stab].id;
+            state.shopPage = 0;
+        }
+        else {
+            const cell = (0, renderer_1.hitShopCell)(p.x, p.y);
+            const kinds = state.shopKinds();
+            if (cell >= 0) {
+                const kind = kinds[state.shopPage * 9 + cell];
+                if (kind !== undefined) {
+                    const before = state.priceOf(kind);
+                    const r = state.buyCat(kind);
+                    if (r === 'ok') {
+                        (0, adapter_1.toast)(`${config_1.CAT_KINDS[kind].name} · 已入住猫舍（-${before.coin > 0 ? before.coin + ' 金币' : before.fish + ' 鱼干'}）`);
+                    }
+                    else if (r === 'max') {
+                        (0, adapter_1.toast)('这个品种已经集满 5 只啦');
+                    }
+                    else {
+                        (0, adapter_1.toast)(before.coin > 0 ? '金币不够，再玩几关' : '鱼干不够，多过几关攒着');
+                    }
+                }
+            }
+            else if ((0, renderer_1.hitShopClose)(p.x, p.y)) {
+                state.shopOpen = false;
+            }
+        }
+        return;
+    }
     if (state.catHouseOpen) {
         const tab = (0, renderer_1.hitCatTab)(p.x, p.y);
         if (tab >= 0) {
@@ -1491,6 +1649,11 @@ function adRefill(kind) {
         }
         else if ((0, renderer_1.hitCatHouseNext)(p.x, p.y)) {
             state.catHousePage = Math.min((0, renderer_1.catHousePages)(state.catHouseFilter) - 1, state.catHousePage + 1);
+        }
+        else if ((0, renderer_1.hitCatHouseShop)(p.x, p.y)) {
+            state.shopPage = 0;
+            state.shopFilter = 'all';
+            state.shopOpen = true;
         }
         else if ((0, renderer_1.hitCatHouseUnlock)(p.x, p.y)) {
             state.catHouseOpen = false;
@@ -1549,6 +1712,13 @@ function adRefill(kind) {
         }
         if ((0, renderer_1.hitReadyTalents)(p.x, p.y)) {
             state.talentOpen = true;
+            return;
+        }
+        if ((0, renderer_1.hitHomeWallet)(p.x, p.y) >= 0) {
+            state.catHouseOpen = true;
+            state.shopOpen = true;
+            state.shopFilter = 'all';
+            state.shopPage = 0;
         }
         return;
     }
@@ -1665,7 +1835,14 @@ function loop(ts) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(drawK, 0, 0, drawK, 0, offsetY * drawK);
-    (0, renderer_1.render)(ctx, state);
+    try {
+        (0, renderer_1.render)(ctx, state);
+    }
+    catch (e) {
+        if (!window.__renderErr) {
+            window.__renderErr = String(e);
+        }
+    }
     if (DEBUG_TOUCH) {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.fillStyle = 'rgba(0,0,0,0.72)';
@@ -2109,6 +2286,14 @@ function nineSlice(ctx, img, x, y, w, h, ins, k = 1 / 3) {
     const sh = img.height || 0;
     if (!sw || !sh)
         return false;
+    try {
+        return nineSliceInner(ctx, img, x, y, w, h, ins, sw, sh, k);
+    }
+    catch (e) {
+        return false;
+    }
+}
+function nineSliceInner(ctx, img, x, y, w, h, ins, sw, sh, k) {
     const L = ins.l * k;
     const T = ins.t * k;
     const R = ins.r * k;
@@ -2144,7 +2329,7 @@ function nineSlice(ctx, img, x, y, w, h, ins, k = 1 / 3) {
 __def("render/renderer.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TALENT_PANEL = exports.SIDE_BAR = exports.RESULT_OVER = exports.RESULT_VICTORY = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.hitCatHouseUnlock = exports.hitCatHouseInteract = exports.hitCatHouseBack = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = exports.HOME_DECO = exports.HOME = exports.READY_TALENT = exports.CAT_HOUSE_ENTRY = exports.PAUSE_PANEL = exports.TALENT_STRIP = exports.EVO = exports.JAR = exports.HUD_BTNS = exports.HUD_CARDS = void 0;
+exports.TALENT_PANEL = exports.SIDE_BAR = exports.RESULT_OVER = exports.RESULT_VICTORY = exports.hitCatHouseShop = exports.SHOP_TABS = exports.SHOP_CELLS = exports.SHOP_LAYOUT = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.hitCatHouseUnlock = exports.hitCatHouseInteract = exports.hitCatHouseBack = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = exports.HOME_WALLET = exports.HOME_DECO = exports.HOME = exports.READY_TALENT = exports.CAT_HOUSE_ENTRY = exports.PAUSE_PANEL = exports.TALENT_STRIP = exports.EVO = exports.JAR = exports.HUD_BTNS = exports.HUD_CARDS = void 0;
 exports.uiArt = uiArt;
 exports.drawSlot = drawSlot;
 exports.hitHudBtn = hitHudBtn;
@@ -2153,12 +2338,19 @@ exports.hitCatChip = hitCatChip;
 exports.render = render;
 exports.hitReadyTalents = hitReadyTalents;
 exports.hitReadyCatHouse = hitReadyCatHouse;
+exports.hitHomeWallet = hitHomeWallet;
 exports.hitReadyStart = hitReadyStart;
 exports.catKindIndices = catKindIndices;
 exports.catHousePages = catHousePages;
 exports.catTabRects = catTabRects;
 exports.hitCatHouseClose = hitCatHouseClose;
 exports.hitCatTab = hitCatTab;
+exports.shopTabRects = shopTabRects;
+exports.shopCellRect = shopCellRect;
+exports.hitShopTab = hitShopTab;
+exports.hitShopCell = hitShopCell;
+exports.hitShopClose = hitShopClose;
+exports.shopPages = shopPages;
 exports.hitStartButton = hitStartButton;
 exports.hitResultShare = hitResultShare;
 exports.hitResultRevive = hitResultRevive;
@@ -2190,19 +2382,24 @@ function drawSlot(ctx, s, key, x, y, w, h, state) {
         return false;
     const slot = SLOT_MAP[key];
     const ins = (slot === null || slot === void 0 ? void 0 : slot.ins) || { l: 0, t: 0, r: 0, b: 0 };
-    return (0, nineslice_1.nineSlice)(ctx, img, x, y, w, h, ins);
+    try {
+        return (0, nineslice_1.nineSlice)(ctx, img, x, y, w, h, ins);
+    }
+    catch (e) {
+        return false;
+    }
 }
 function drawBall(ctx, x, y, r, color, alpha = 1, angle = 0, art) {
     ctx.save();
     ctx.globalAlpha = alpha;
     if (art) {
-        const K = 1.0;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.clip();
-        ctx.drawImage(art, x - r * K, y - r * K, r * 2 * K, r * 2 * K);
-        ctx.restore();
-        return;
+        try {
+            ctx.drawImage(art, x - r, y - r, r * 2, r * 2);
+            ctx.restore();
+            return;
+        }
+        catch (e) {
+        }
     }
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -2274,8 +2471,12 @@ function panel(ctx, x, y, w, h, r, fill = 'rgba(255,252,249,0.94)') {
     ctx.restore();
 }
 function drawPaw(ctx, cx, cy, r) {
+    ctx.save();
+    ctx.translate(cx, cy + r * 0.42);
+    ctx.scale(0.82, 0.68);
     ctx.beginPath();
-    ctx.ellipse(cx, cy + r * 0.42, r * 0.82, r * 0.68, 0, 0, Math.PI * 2);
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.restore();
     ctx.fill();
     for (const [dx, dy] of [
         [-0.72, -0.3],
@@ -2855,14 +3056,33 @@ function render(ctx, s) {
     ctx.restore();
     if (s.status === 'ready')
         drawHome(ctx, s);
-    if (s.status === 'stageClear')
-        drawVictory(ctx, s);
-    if (s.status === 'over')
-        drawOver(ctx, s);
+    if (s.status === 'stageClear') {
+        try {
+            drawVictory(ctx, s);
+        }
+        catch (e) {
+            drawResultFallback(ctx, s, true);
+        }
+    }
+    if (s.status === 'over') {
+        try {
+            drawOver(ctx, s);
+        }
+        catch (e) {
+            drawResultFallback(ctx, s, false);
+        }
+    }
     if (s.pauseOpen && s.status === 'playing')
         drawPauseOverlay(ctx, s);
     if (s.catHouseOpen)
         drawCatHouse(ctx, s);
+    if (s.shopOpen) {
+        try {
+            drawShop(ctx, s);
+        }
+        catch (e) {
+        }
+    }
     if (s.talentOpen)
         drawTalentPanel(ctx, s);
 }
@@ -2945,12 +3165,18 @@ function drawHome(ctx, s) {
     ctx.fillStyle = 'rgba(91,75,72,0.45)';
     ctx.font = '9px -apple-system, sans-serif';
     ctx.fillText(s.best > 0 ? `最高 ${s.best} 分` : '还没开过局', 56, 39);
-    homeTile(ctx, 236, 12, 126, 32);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#C2410C';
-    ctx.font = 'bold 11px -apple-system, sans-serif';
-    ctx.fillText(s.todayBest > 0 ? `今日 ${s.todayBest} 分` : '今日还没玩', 299, 29);
+    const walletPill = (r, icon, value, color, fallback) => {
+        homeTile(ctx, r.x, r.y, r.w, r.h);
+        if (!drawSlot(ctx, s, icon, r.x + 6, r.y + 8, 16, 16))
+            fallback();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = color;
+        ctx.font = 'bold 11px -apple-system, sans-serif';
+        ctx.fillText(value, r.x + 25, r.y + r.h / 2 + 0.5);
+    };
+    walletPill({ x: 186, y: 12, w: 86, h: 32 }, 'icon_coin', fmtNum(s.walletCoin), '#C98A2E', () => drawStar(ctx, 200, 28, 7.5, true));
+    walletPill({ x: 277, y: 12, w: 86, h: 32 }, 'icon_fish', fmtNum(s.walletFish), '#3F8FA8', () => drawFish(ctx, 291, 28, 8));
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'center';
     const T = exports.HOME.title;
@@ -3063,7 +3289,7 @@ function drawHome(ctx, s) {
     ctx.fillText('猫舍收藏', C.x + 44, C.y + 18);
     ctx.fillStyle = 'rgba(91,75,72,0.45)';
     ctx.font = '9px -apple-system, sans-serif';
-    ctx.fillText(`${s.cats}/${s.catCap} 只`, C.x + 44, C.y + 33);
+    ctx.fillText(`${s.cats}/${s.catCap} 只 · 点进兑换`, C.x + 44, C.y + 33);
     const C2 = exports.HOME.card2;
     homeTile(ctx, C2.x, C2.y, C2.w, C2.h);
     ctx.textAlign = 'left';
@@ -3082,8 +3308,21 @@ function drawHome(ctx, s) {
     ctx.fillStyle = 'rgba(91,75,72,0.45)';
     ctx.font = '9.5px -apple-system, sans-serif';
     ctx.fillText('点住左右拖动瞄准，松手落球 · 两只同款猫会合成', config_1.DESIGN_WIDTH / 2, py + 11);
+    ctx.fillStyle = 'rgba(91,75,72,0.28)';
+    ctx.font = '8px -apple-system, sans-serif';
+    ctx.fillText('v0.0.14', config_1.DESIGN_WIDTH / 2, py + 35);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
+}
+exports.HOME_WALLET = [
+    { x: 186, y: 12, w: 86, h: 32 },
+    { x: 277, y: 12, w: 86, h: 32 },
+];
+function hitHomeWallet(x, y) {
+    for (let i = 0; i < exports.HOME_WALLET.length; i++)
+        if (inRect(x, y, exports.HOME_WALLET[i]))
+            return i;
+    return -1;
 }
 function hitReadyStart(x, y) {
     const S = exports.HOME.start;
@@ -3093,16 +3332,17 @@ exports.CAT_HOUSE_LAYOUT = {
     cols: 3,
     rows: 4,
     cellW: 104,
-    cellH: 88,
+    cellH: 86,
     gapX: 8,
-    gapY: 8,
-    top: 112,
+    gapY: 6,
+    top: 108,
     back: { x: 12, y: 20, w: 38, h: 38 },
     tabs: { y: 72, h: 28, gap: 6 },
     prevBtn: { x: 20, y: 484, w: 28, h: 22 },
     nextBtn: { x: config_1.DESIGN_WIDTH - 48, y: 496, w: 30, h: 26 },
-    interact: { x: 24, y: 522, w: 150, h: 34 },
-    unlock: { x: 201, y: 522, w: 150, h: 34 },
+    interact: { x: 20, y: 522, w: 108, h: 34 },
+    unlock: { x: 134, y: 522, w: 108, h: 34 },
+    shop: { x: 248, y: 522, w: 108, h: 34 },
     closeBtn: { w: 200, h: 34, y: 566 },
 };
 exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT.cols * exports.CAT_HOUSE_LAYOUT.rows;
@@ -3318,12 +3558,28 @@ function drawCatHouse(ctx, s) {
         else {
             const art = s.catImages[i];
             if (art) {
-                ctx.drawImage(art, cx - faceR, faceY - faceR, faceR * 2, faceR * 2);
+                try {
+                    ctx.drawImage(art, cx - faceR, faceY - faceR, faceR * 2, faceR * 2);
+                }
+                catch (e) {
+                    drawCatFace(ctx, cx, faceY, faceR * 0.9, kind.body, kind.ear);
+                }
             }
             else {
                 drawCatFace(ctx, cx, faceY, faceR * 0.9, kind.body, kind.ear);
             }
         }
+        const rar = config_1.RARITY[config_1.CAT_RARITY[i]];
+        ctx.save();
+        roundRect(ctx, x + 4, y + 4, 21, 13, 6.5);
+        ctx.fillStyle = rar.bg;
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = rar.color;
+        ctx.font = 'bold 8px -apple-system, sans-serif';
+        ctx.fillText(config_1.CAT_RARITY[i], x + 14.5, y + 11);
+        ctx.restore();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = locked ? 'rgba(138,116,100,0.7)' : '#7A5A46';
@@ -3414,7 +3670,8 @@ function drawCatHouse(ctx, s) {
         ctx.restore();
     };
     btn(L.interact, '猫咪互动', false);
-    btn(L.unlock, '合成去解锁', true);
+    btn(L.unlock, '合成解锁', false);
+    btn(L.shop, '兑换卡牌', true);
     const cl = catHouseButtonRect(L.closeBtn);
     ctx.save();
     roundRect(ctx, cl.x, cl.y, cl.w, cl.h, cl.h / 2);
@@ -3429,6 +3686,239 @@ function drawCatHouse(ctx, s) {
     ctx.font = 'bold 13px -apple-system, sans-serif';
     ctx.fillText('收起', cl.x + cl.w / 2, cl.y + cl.h / 2 + 0.5);
     ctx.restore();
+    ctx.restore();
+}
+exports.SHOP_LAYOUT = {
+    panel: { x: 18, y: 70, w: 339, h: 520 },
+    grid: { top: 196, cols: 3, rows: 3, cellW: 95, cellH: 92, gapX: 7, gapY: 8 },
+    close: { w: 200, h: 34, y: 520 },
+};
+exports.SHOP_CELLS = exports.SHOP_LAYOUT.grid.cols * exports.SHOP_LAYOUT.grid.rows;
+exports.SHOP_TABS = [
+    { id: 'all', label: '全部' },
+    { id: 'N', label: '普通' },
+    { id: 'R', label: '稀有' },
+    { id: 'SR', label: '史诗' },
+    { id: 'SSR', label: '传说' },
+];
+function shopTabRects() {
+    const widths = [58, 62, 62, 62, 62];
+    const gap = 6;
+    const total = widths.reduce((a, b) => a + b, 0) + gap * (widths.length - 1);
+    let x = (config_1.DESIGN_WIDTH - total) / 2;
+    const y = 162;
+    return widths.map((w) => {
+        const r = { x, y, w, h: 26 };
+        x += w + gap;
+        return r;
+    });
+}
+function shopCellRect(k) {
+    const G = exports.SHOP_LAYOUT.grid;
+    const gw = G.cols * G.cellW + (G.cols - 1) * G.gapX;
+    const left = (config_1.DESIGN_WIDTH - gw) / 2;
+    const col = k % G.cols;
+    const row = Math.floor(k / G.cols);
+    return {
+        x: left + col * (G.cellW + G.gapX),
+        y: G.top + row * (G.cellH + G.gapY),
+        w: G.cellW,
+        h: G.cellH,
+    };
+}
+function hitShopTab(x, y) {
+    const rects = shopTabRects();
+    for (let i = 0; i < rects.length; i++)
+        if (inRect(x, y, rects[i]))
+            return i;
+    return -1;
+}
+function hitShopCell(x, y) {
+    for (let k = 0; k < exports.SHOP_CELLS; k++)
+        if (inRect(x, y, shopCellRect(k)))
+            return k;
+    return -1;
+}
+function hitShopClose(x, y) {
+    const r = shopCloseRect();
+    return inRect(x, y, r);
+}
+function shopCloseRect() {
+    const c = exports.SHOP_LAYOUT.close;
+    return { x: (config_1.DESIGN_WIDTH - c.w) / 2, y: c.y, w: c.w, h: c.h };
+}
+const hitCatHouseShop = (x, y) => inRect(x, y, exports.CAT_HOUSE_LAYOUT.shop);
+exports.hitCatHouseShop = hitCatHouseShop;
+function shopPages(kinds) {
+    return Math.max(1, Math.ceil(kinds.length / exports.SHOP_CELLS));
+}
+function drawShop(ctx, s) {
+    const P = exports.SHOP_LAYOUT.panel;
+    ctx.save();
+    ctx.fillStyle = 'rgba(28,20,16,0.5)';
+    ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+    ctx.save();
+    ctx.shadowColor = 'rgba(120,80,40,0.18)';
+    ctx.shadowBlur = 16;
+    roundRect(ctx, P.x, P.y, P.w, P.h, 24);
+    ctx.fillStyle = '#FFF9EF';
+    ctx.fill();
+    ctx.restore();
+    roundRect(ctx, P.x, P.y, P.w, P.h, 24);
+    ctx.strokeStyle = 'rgba(240,201,138,0.95)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.save();
+    roundRect(ctx, P.x + 3, P.y + 3, P.w - 6, 62, 21);
+    ctx.fillStyle = 'rgba(255,235,205,0.9)';
+    ctx.fill();
+    ctx.restore();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#8A5A3C';
+    ctx.font = 'bold 20px -apple-system, sans-serif';
+    ctx.fillText('猫罐头兑换', config_1.DESIGN_WIDTH / 2, P.y + 34);
+    ctx.fillStyle = 'rgba(122,90,70,0.6)';
+    ctx.font = '10px -apple-system, sans-serif';
+    ctx.fillText('用金币或鱼干换猫 · 每个品种最多 5 只', config_1.DESIGN_WIDTH / 2, P.y + 52);
+    const wy = P.y + 66;
+    const pill = (x, w, iconKey, iconDraw, value) => {
+        roundRect(ctx, x, wy, w, 24, 12);
+        ctx.fillStyle = 'rgba(255,246,228,0.95)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(240,205,172,0.9)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        if (!drawSlot(ctx, s, iconKey, x + 5, wy + 3, 18, 18))
+            iconDraw();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#8A5A3C';
+        ctx.font = 'bold 12px -apple-system, sans-serif';
+        ctx.fillText(value, x + 27, wy + 13);
+    };
+    pill(42, 128, 'icon_coin', () => drawStar(ctx, 42 + 14, wy + 12, 8, true), fmtNum(s.walletCoin));
+    pill(205, 128, 'icon_fish', () => drawFish(ctx, 205 + 14, wy + 12, 9), fmtNum(s.walletFish));
+    const tabs = shopTabRects();
+    exports.SHOP_TABS.forEach((t, i) => {
+        const r = tabs[i];
+        const active = s.shopFilter === t.id;
+        const meta = t.id === 'all' ? null : config_1.RARITY[t.id];
+        roundRect(ctx, r.x, r.y, r.w, r.h, r.h / 2);
+        ctx.fillStyle = active ? (meta ? meta.color : '#EE7F3A') : 'rgba(255,252,249,0.96)';
+        ctx.fill();
+        ctx.strokeStyle = active ? 'transparent' : 'rgba(240,205,180,0.9)';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = active ? '#ffffff' : meta ? meta.color : '#8A6A52';
+        ctx.font = `bold ${active ? 12 : 11}px -apple-system, sans-serif`;
+        ctx.fillText(t.label, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+    });
+    const kinds = s.shopKinds();
+    const pages = shopPages(kinds);
+    const page = Math.max(0, Math.min(pages - 1, s.shopPage));
+    const start = page * exports.SHOP_CELLS;
+    for (let k = 0; k < exports.SHOP_CELLS; k++) {
+        const seq = start + k;
+        if (seq >= kinds.length)
+            break;
+        const kind = kinds[seq];
+        const name = config_1.CAT_KINDS[kind].name;
+        const price = s.priceOf(kind);
+        const own = s.catCounts[kind] || 0;
+        const full = own >= config_1.CAT_CAP_PER_KIND;
+        const R = shopCellRect(k);
+        const cx = R.x + R.w / 2;
+        roundRect(ctx, R.x, R.y, R.w, R.h, 12);
+        ctx.fillStyle = full ? 'rgba(243,236,228,0.95)' : '#FFFDFA';
+        ctx.fill();
+        ctx.strokeStyle = full ? 'rgba(206,180,158,0.7)' : `${config_1.RARITY[price.rarity].color}55`;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        const rar = config_1.RARITY[price.rarity];
+        const badgeW = price.off && !full ? 40 : 21;
+        roundRect(ctx, R.x + 4, R.y + 4, badgeW, 13, 6.5);
+        ctx.fillStyle = rar.bg;
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = rar.color;
+        ctx.font = 'bold 8px -apple-system, sans-serif';
+        ctx.fillText(price.rarity, R.x + 14.5, R.y + 11);
+        if (price.off && !full) {
+            ctx.fillStyle = '#E4652F';
+            ctx.font = 'bold 7.5px -apple-system, sans-serif';
+            ctx.fillText('8折', R.x + 31, R.y + 11);
+        }
+        const faceR = 22;
+        const faceY = R.y + 40;
+        const art = s.catImages[kind];
+        if (full) {
+            ctx.save();
+            ctx.globalAlpha = 0.45;
+        }
+        if (art) {
+            try {
+                ctx.drawImage(art, cx - faceR, faceY - faceR, faceR * 2, faceR * 2);
+            }
+            catch (e) {
+                drawCatFace(ctx, cx, faceY, faceR * 0.9, config_1.CAT_KINDS[kind].body, config_1.CAT_KINDS[kind].ear);
+            }
+        }
+        else {
+            drawCatFace(ctx, cx, faceY, faceR * 0.9, config_1.CAT_KINDS[kind].body, config_1.CAT_KINDS[kind].ear);
+        }
+        ctx.restore();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = full ? 'rgba(138,116,100,0.6)' : '#7A5A46';
+        ctx.font = 'bold 10.5px -apple-system, sans-serif';
+        ctx.fillText(name, cx, R.y + 70);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = full ? '#C08A2E' : 'rgba(122,90,70,0.5)';
+        ctx.font = 'bold 8.5px -apple-system, sans-serif';
+        ctx.fillText(`${own}/${config_1.CAT_CAP_PER_KIND}`, R.x + R.w - 5, R.y + 84);
+        if (full) {
+            ctx.fillStyle = '#B0A296';
+            ctx.font = 'bold 10px -apple-system, sans-serif';
+            ctx.fillText('已集满', cx, R.y + 84);
+        }
+        else if (price.coin > 0) {
+            if (!drawSlot(ctx, s, 'icon_coin', cx - 30, R.y + 74, 16, 16))
+                drawStar(ctx, cx - 22, R.y + 82, 7, true);
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#C98A2E';
+            ctx.font = 'bold 10.5px -apple-system, sans-serif';
+            ctx.fillText(fmtNum(price.coin), cx - 12, R.y + 84);
+        }
+        else {
+            if (!drawSlot(ctx, s, 'icon_fish', cx - 30, R.y + 74, 16, 16))
+                drawFish(ctx, cx - 22, R.y + 82, 7);
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#3F8FA8';
+            ctx.font = 'bold 10.5px -apple-system, sans-serif';
+            ctx.fillText(fmtNum(price.fish), cx - 12, R.y + 84);
+        }
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(122,90,70,0.55)';
+    ctx.font = '9.5px -apple-system, sans-serif';
+    ctx.fillText(pages > 1 ? `第 ${page + 1}/${pages} 页 · 点卡片直接兑换` : '点卡片直接兑换 · 每日 3 款 8 折', config_1.DESIGN_WIDTH / 2, 504);
+    const cr = shopCloseRect();
+    roundRect(ctx, cr.x, cr.y, cr.w, cr.h, cr.h / 2);
+    ctx.fillStyle = 'rgba(255,252,249,0.96)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(233,186,160,0.85)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#8A6A52';
+    ctx.font = 'bold 13px -apple-system, sans-serif';
+    ctx.fillText('收起', cr.x + cr.w / 2, cr.y + cr.h / 2 + 0.5);
     ctx.restore();
 }
 function freeTagColor(full) {
@@ -3591,8 +4081,12 @@ function drawFish(ctx, cx, cy, r) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.save();
+    ctx.translate(-r * 0.15, 0);
+    ctx.scale(0.8, 0.55);
     ctx.beginPath();
-    ctx.ellipse(-r * 0.15, 0, r * 0.8, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.restore();
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#8A5A3A';
@@ -3755,7 +4249,7 @@ function drawVictory(ctx, s) {
     drawSlot(ctx, s, 'deco_panel_cat', P.x + 2, P.y + P.h - 66, 64, 62);
     ctx.fillStyle = 'rgba(122,90,70,0.5)';
     ctx.font = '10px -apple-system, sans-serif';
-    ctx.fillText('已自动存入猫舍', config_1.DESIGN_WIDTH / 2, P.y + P.h - 16);
+    ctx.fillText('奖励已入钱包 · 猫咪已入住猫舍', config_1.DESIGN_WIDTH / 2, P.y + P.h - 16);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
 }
@@ -4293,6 +4787,33 @@ function hitTalentClose(x, y) {
 function hitTalentReset(x, y) {
     const P = exports.TALENT_PANEL;
     return Math.abs(x - config_1.DESIGN_WIDTH / 2) <= 56 && Math.abs(y - (P.top + P.resetY)) <= 14;
+}
+function drawResultFallback(ctx, s, win) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(30,22,18,0.55)';
+    ctx.fillRect(0, 0, state_1.WORLD.width, state_1.WORLD.height);
+    const P = win ? exports.RESULT_VICTORY.panel : exports.RESULT_OVER.panel;
+    roundRect(ctx, P.x, P.y, P.w, P.h, 24);
+    ctx.fillStyle = '#FFF9EE';
+    ctx.fill();
+    ctx.strokeStyle = '#F0C98A';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = win ? '#E4652F' : '#7A5A46';
+    ctx.font = 'bold 26px -apple-system, sans-serif';
+    ctx.fillText(win ? '过关啦！' : '满员啦', state_1.WORLD.width / 2, P.y + 66);
+    ctx.fillStyle = '#8A6449';
+    ctx.font = 'bold 20px -apple-system, sans-serif';
+    ctx.fillText(`本关得分 ${fmtNum(s.stageProgress)}`, state_1.WORLD.width / 2, P.y + 112);
+    const B = win ? exports.RESULT_VICTORY.next : exports.RESULT_OVER.again;
+    roundRect(ctx, B.x, B.y, B.w, B.h, B.h / 2);
+    ctx.fillStyle = '#F79A4E';
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 20px -apple-system, sans-serif';
+    ctx.fillText(win ? '下一关' : '再来一局', B.x + B.w / 2, B.y + B.h / 2 + 7);
+    ctx.restore();
 }
 
 });
