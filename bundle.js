@@ -2012,7 +2012,7 @@ exports.SLOTS = [
     {
         key: 'panel_ear', group: 'result', use: '猫耳面板底（含两只猫耳，内容区留空）',
         w: 327, h: 400, slack: '高拉伸',
-        ins: { l: 96, t: 150, r: 96, b: 96 }, pad: { l: 20, t: 56, r: 20, b: 20 },
+        ins: { l: 96, t: 210, r: 96, b: 126 }, pad: { l: 20, t: 70, r: 20, b: 26 },
         states: ['default'],
     },
     {
@@ -3413,13 +3413,13 @@ function drawCatFace(ctx, cx, cy, r, body, ear) {
     ctx.fill();
 }
 exports.RESULT_VICTORY = {
-    panel: { x: 20, y: 186, w: 335, h: 340 },
-    stars: { y: 248, gap: 64, r: 22 },
-    scoreY: 292,
-    reward: { x: 34, y: 308, w: 307, h: 92 },
-    unlock: { x: 30, y: 400, w: 315, h: 42 },
-    next: { x: 78, y: 452, w: 196, h: 46 },
-    share: { x: 282, y: 454, w: 72, h: 42 },
+    panel: { x: 20, y: 238, w: 335, h: 402 },
+    stars: { y: 312, gap: 64, r: 22 },
+    scoreY: 358,
+    reward: { x: 34, y: 382, w: 307, h: 92 },
+    unlock: { x: 30, y: 476, w: 315, h: 42 },
+    next: { x: 72, y: 530, w: 200, h: 48 },
+    share: { x: 286, y: 534, w: 64, h: 40 },
 };
 exports.RESULT_OVER = {
     panel: { x: 26, y: 92, w: 323, h: 452 },
@@ -3550,9 +3550,9 @@ function drawVictory(ctx, s) {
             ctx.textBaseline = 'middle';
             ctx.fillStyle = '#8A4A14';
             ctx.font = 'bold 21px -apple-system, sans-serif';
-            ctx.fillText('过关大吉！', config_1.DESIGN_WIDTH / 2, 50);
+            ctx.fillText('过关大吉！', config_1.DESIGN_WIDTH / 2, 46);
             ctx.font = 'bold 12.5px -apple-system, sans-serif';
-            ctx.fillText('合成大肥猫！', config_1.DESIGN_WIDTH / 2, 74);
+            ctx.fillText('合成大肥猫！', config_1.DESIGN_WIDTH / 2, 65);
             ctx.restore();
         }
     }
@@ -3605,7 +3605,7 @@ function drawVictory(ctx, s) {
     const icoR = 21;
     cells.forEach((c, i) => {
         const cx = R.x + R.w * (i + 0.5) / 3;
-        const ic = R.y + 30;
+        const ic = R.y + 32;
         if (i === 0) {
             if (!drawSlot(ctx, s, 'icon_reward_star', cx - icoR, ic - icoR, icoR * 2, icoR * 2))
                 drawStar(ctx, cx, ic, icoR * 0.85, true);
@@ -3621,10 +3621,10 @@ function drawVictory(ctx, s) {
         ctx.textAlign = 'center';
         ctx.fillStyle = '#EF7A3C';
         ctx.font = 'bold 14px -apple-system, sans-serif';
-        ctx.fillText(c[1], cx, ic + icoR + 15);
+        ctx.fillText(c[1], cx, ic + icoR + 17);
         ctx.fillStyle = 'rgba(122,90,70,0.62)';
         ctx.font = '9.5px -apple-system, sans-serif';
-        ctx.fillText(c[0], cx, ic + icoR + 29);
+        ctx.fillText(c[0], cx, ic + icoR + 31);
     });
     const U = V.unlock;
     if (!drawSlot(ctx, s, 'pill_unlock', U.x, U.y, U.w, U.h)) {
@@ -3677,9 +3677,9 @@ function drawVictory(ctx, s) {
     ctx.font = 'bold 12px -apple-system, sans-serif';
     ctx.fillText('分享', SH.x + SH.w / 2, SH.y + SH.h / 2 + 1);
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = 'rgba(255,248,240,0.85)';
+    ctx.fillStyle = 'rgba(122,90,70,0.5)';
     ctx.font = '10px -apple-system, sans-serif';
-    ctx.fillText('已自动存入猫舍', config_1.DESIGN_WIDTH / 2, P.y + P.h + 18);
+    ctx.fillText('已自动存入猫舍', config_1.DESIGN_WIDTH / 2, P.y + P.h - 16);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
 }
