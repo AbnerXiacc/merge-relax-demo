@@ -78,7 +78,7 @@ function stageTarget(stage) {
     return exports.STAGE.baseTarget + exports.STAGE.targetStep * n + exports.STAGE.targetAccel * n * n;
 }
 exports.RULES = {
-    dangerLineY: 132,
+    dangerLineY: 168,
     dangerGraceSec: 1.6,
     dropCooldownSec: 0.42,
 };
@@ -1515,25 +1515,19 @@ for (let lv = 1; lv <= 7; lv++) {
 const UI_ART = [
     ['title_logo', 'assets/art/ui2/title_logo.png'],
     ['btn_start_on', 'assets/art/ui2/btn_start_on.png'],
-    ['btn_start_off', 'assets/art/ui2/btn_start_off.png'],
     ['slot_on', 'assets/art/ui2/slot_on.png'],
     ['slot_off', 'assets/art/ui2/slot_off.png'],
-    ['trow_on', 'assets/art/ui2/trow_on.png'],
-    ['trow_off', 'assets/art/ui2/trow_off.png'],
-    ['trow_lock', 'assets/art/ui2/trow_lock.png'],
-    ['card_on', 'assets/art/ui2/card_on.png'],
-    ['card_off', 'assets/art/ui2/card_off.png'],
-    ['card_lock', 'assets/art/ui2/card_lock.png'],
-    ['icon_vibrate', 'assets/art/icon/icon_vibrate.png'],
-    ['icon_undo', 'assets/art/icon/icon_undo.png'],
-    ['icon_drum', 'assets/art/icon/icon_roller.png'],
-    ['icon_restart', 'assets/art/icon/icon_restart.png'],
-    ['icon_home', 'assets/art/icon/icon_home.png'],
 ];
 for (const slot of assetSlots_1.SLOTS) {
     (0, adapter_1.loadImage)(`assets/art/ui3/${slot.key}.png`).then((img) => {
-        if (img)
+        if (img) {
             state.uiImages[slot.key] = img;
+            return;
+        }
+        (0, adapter_1.loadImage)(`assets/art/ui3/${slot.key}@default.png`).then((d) => {
+            if (d)
+                state.uiImages[slot.key] = d;
+        });
     });
     for (const st of slot.states) {
         if (st === 'default')
@@ -2596,33 +2590,36 @@ function drawHud(ctx, s) {
     ctx.font = '10px -apple-system, sans-serif';
     ctx.fillText('当前得分', S.x + 14, S.y + 18);
     ctx.fillStyle = accent;
-    ctx.font = 'bold 30px -apple-system, sans-serif';
-    ctx.fillText(String(s.score), S.x + 14, S.y + 51);
+    const scoreTxt = String(s.score);
+    const scoreSize = scoreTxt.length >= 5 ? 22 : scoreTxt.length === 4 ? 25 : 29;
+    ctx.font = `bold ${scoreSize}px -apple-system, sans-serif`;
+    ctx.fillText(scoreTxt, S.x + 14, S.y + 48);
     ctx.fillStyle = 'rgba(91,75,72,0.42)';
-    ctx.font = '9px -apple-system, sans-serif';
-    ctx.fillText(`历史最高 ${s.best}`, S.x + 14, S.y + 66);
+    ctx.font = '8.5px -apple-system, sans-serif';
+    ctx.fillText(`历史最高 ${s.best}`, S.x + 14, S.y + 63);
     const ratio = Math.max(0, Math.min(1, s.stageProgress / Math.max(1, s.target)));
-    const cx = S.x + S.w - 34;
-    const cy = S.y + 44;
+    const cx = S.x + S.w - 27;
+    const cy = S.y + 46;
+    const ringR = 14;
     ctx.save();
     ctx.beginPath();
-    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
     ctx.strokeStyle = 'rgba(232,100,47,0.14)';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 4.5;
     ctx.stroke();
     if (ratio > 0) {
         ctx.beginPath();
-        ctx.arc(cx, cy, 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.arc(cx, cy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
         ctx.strokeStyle = '#F0873C';
-        ctx.lineWidth = 5;
+        ctx.lineWidth = 4.5;
         ctx.lineCap = 'round';
         ctx.stroke();
     }
     ctx.restore();
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(91,75,72,0.62)';
-    ctx.font = 'bold 10px -apple-system, sans-serif';
-    ctx.fillText(`第${s.stage}关`, cx, cy + 3.5);
+    ctx.font = 'bold 9px -apple-system, sans-serif';
+    ctx.fillText(`第${s.stage}关`, cx, cy + 3);
     panelA(ctx, s, 'card_next', N.x, N.y, N.w, N.h, 16);
     const preview = s.previewLevels;
     ctx.textAlign = 'center';
@@ -2633,7 +2630,7 @@ function drawHud(ctx, s) {
         drawBall(ctx, N.x + N.w / 2, N.y + 44, 13.5, config_1.LEVELS[Math.min(preview[0], config_1.MAX_LEVEL)].color, 1, 0, s.ballImage(preview[0]));
     }
     if (preview.length > 1) {
-        drawBall(ctx, N.x + N.w - 12, N.y + N.h - 13, 8, config_1.LEVELS[Math.min(preview[1], config_1.MAX_LEVEL)].color, 0.9, 0, s.ballImage(preview[1]));
+        drawBall(ctx, N.x + N.w - 15, N.y + N.h - 16, 7, config_1.LEVELS[Math.min(preview[1], config_1.MAX_LEVEL)].color, 0.9, 0, s.ballImage(preview[1]));
     }
     drawSquareBtn(ctx, s, exports.HUD_BTNS.pause, 'pause');
     drawSquareBtn(ctx, s, exports.HUD_BTNS.settings, 'settings', config_1.FEEDBACK.vibrate);
@@ -3310,7 +3307,7 @@ function drawHome(ctx, s) {
     ctx.fillText('点住左右拖动瞄准，松手落球 · 两只同款猫会合成', config_1.DESIGN_WIDTH / 2, py + 11);
     ctx.fillStyle = 'rgba(91,75,72,0.28)';
     ctx.font = '8px -apple-system, sans-serif';
-    ctx.fillText('v0.0.14', config_1.DESIGN_WIDTH / 2, py + 35);
+    ctx.fillText('v0.0.15', config_1.DESIGN_WIDTH / 2, py + 35);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
 }
