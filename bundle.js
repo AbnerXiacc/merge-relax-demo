@@ -45,13 +45,13 @@ exports.DESIGN_WIDTH = 375;
 exports.DESIGN_HEIGHT = 667;
 exports.LEVELS = [
     { r: 0, color: '#FFFFFF', name: '空' },
-    { r: 16, color: '#FFD9C7', name: '小奶猫' },
-    { r: 23, color: '#F6D6E4', name: '布偶猫' },
-    { r: 34, color: '#FFE9AE', name: '三花猫' },
-    { r: 49, color: '#BBD5E8', name: '蓝猫' },
-    { r: 71, color: '#FFC08A', name: '橘猫' },
-    { r: 103, color: '#C9B8F2', name: '大胖猫' },
-    { r: 148, color: '#F79A7A', name: '大肥猫' },
+    { r: 14, color: '#FFD9C7', name: '小奶猫' },
+    { r: 21, color: '#F6D6E4', name: '布偶猫' },
+    { r: 32, color: '#FFE9AE', name: '三花猫' },
+    { r: 46, color: '#BBD5E8', name: '蓝猫' },
+    { r: 66, color: '#FFC08A', name: '橘猫' },
+    { r: 96, color: '#C9B8F2', name: '大胖猫' },
+    { r: 138, color: '#F79A7A', name: '大肥猫' },
 ];
 exports.MAX_LEVEL = exports.LEVELS.length - 1;
 exports.SPAWN_LEVELS = [1, 1, 2, 2, 3];
@@ -400,6 +400,7 @@ function applyContactFriction(a, b, w) {
     b.vx *= damp;
 }
 function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
+    var _a, _b;
     const merges = [];
     for (const b of balls) {
         if (b.asleep)
@@ -488,6 +489,20 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
                 balls.splice(i, 1);
         }
     }
+    {
+        const left = (_a = w.left) !== null && _a !== void 0 ? _a : 0;
+        const right = (_b = w.right) !== null && _b !== void 0 ? _b : w.width;
+        for (const b of balls) {
+            if (b.x - b.r < left)
+                b.x = left + b.r;
+            if (b.x + b.r > right)
+                b.x = right - b.r;
+            if (b.y + b.r > w.groundY)
+                b.y = w.groundY - b.r;
+            if (b.y - b.r < 0)
+                b.y = b.r;
+        }
+    }
     if (toBurst.length > 0) {
         const dead = new Set();
         for (const [a, b] of toBurst) {
@@ -536,9 +551,9 @@ const chain_1 = require("./chain");
 const W = {
     width: config_1.DESIGN_WIDTH,
     height: config_1.DESIGN_HEIGHT,
-    left: 10,
-    right: 336,
-    groundY: 586,
+    left: 32,
+    right: 326,
+    groundY: 500,
     gravity: config_1.PHYSICS.gravity,
     restitution: config_1.PHYSICS.restitution,
     airFriction: config_1.PHYSICS.airFriction,
@@ -1458,10 +1473,7 @@ function adRefill(kind) {
             return;
         }
         if (hudBtn === 'settings') {
-            config_1.FEEDBACK.vibrate = !config_1.FEEDBACK.vibrate;
-            if (config_1.FEEDBACK.vibrate)
-                (0, adapter_1.vibrate)();
-            (0, adapter_1.toast)(config_1.FEEDBACK.vibrate ? '震动已开' : '震动已关');
+            state.pauseOpen = true;
             return;
         }
     }
@@ -1513,7 +1525,7 @@ function adRefill(kind) {
         if (state.mode === 'merge') {
             const idx = (0, renderer_1.hitItemButton)(p.x, p.y);
             if (idx >= 0) {
-                barPress = { kind: ['shake', 'undo', 'drum'][idx] };
+                barPress = { kind: ['settings', 'undo', 'drum'][idx] };
                 return;
             }
         }
@@ -1580,7 +1592,7 @@ function adRefill(kind) {
             ? (0, renderer_1.hitBarRestart)(p.x, p.y)
             : barPress.kind === 'home'
                 ? (0, renderer_1.hitBarHome)(p.x, p.y)
-                : (0, renderer_1.hitItemButton)(p.x, p.y) === ['shake', 'undo', 'drum'].indexOf(barPress.kind);
+                : (0, renderer_1.hitItemButton)(p.x, p.y) === ['settings', 'undo', 'drum'].indexOf(barPress.kind);
         if (!still)
             barPress = null;
         return;
@@ -1606,10 +1618,11 @@ function adRefill(kind) {
         else if (kind === 'home') {
             state.toHome();
         }
+        else if (kind === 'settings') {
+            state.pauseOpen = true;
+        }
         else if (state.itemCount(kind) > 0) {
-            if (kind === 'shake')
-                state.useShake();
-            else if (kind === 'drum')
+            if (kind === 'drum')
                 state.useDrum();
             else if (!state.undo())
                 (0, adapter_1.toast)('这一步还没落下球，撤不了');
@@ -1617,7 +1630,7 @@ function adRefill(kind) {
         else {
             adRefill(kind);
         }
-        if (kind === 'shake' || kind === 'drum' || kind === 'undo')
+        if (kind === 'drum' || kind === 'undo')
             state.setAim(config_1.DESIGN_WIDTH / 2);
         void p;
         return;
@@ -2183,7 +2196,11 @@ function drawBall(ctx, x, y, r, color, alpha = 1, angle = 0, art) {
     ctx.save();
     ctx.globalAlpha = alpha;
     if (art) {
-        ctx.drawImage(art, x - r, y - r, r * 2, r * 2);
+        const K = 1.0;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(art, x - r * K, y - r * K, r * 2 * K, r * 2 * K);
         ctx.restore();
         return;
     }
@@ -2229,13 +2246,13 @@ function roundRect(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 exports.HUD_CARDS = {
-    score: { x: 12, y: 10, w: 190, h: 74 },
-    next: { x: 214, y: 10, w: 66, h: 74 },
-    stage: { x: 256, y: 10, w: 107, h: 74 },
+    score: { x: 10, y: 8, w: 184, h: 74 },
+    next: { x: 200, y: 8, w: 74, h: 74 },
+    stage: { x: 200, y: 8, w: 74, h: 74 },
 };
 exports.HUD_BTNS = {
-    pause: { x: 296, y: 10, w: 52, h: 30 },
-    settings: { x: 296, y: 46, w: 52, h: 30 },
+    pause: { x: 286, y: 8, w: 40, h: 33 },
+    settings: { x: 286, y: 47, w: 40, h: 33 },
 };
 exports.JAR = { x: 10, y: 96, w: 326, h: 490, r: 26 };
 exports.EVO = { x: 12, y: 592, w: 351, h: 52 };
@@ -2462,10 +2479,11 @@ function hitHudBtn(x, y) {
     return '';
 }
 exports.PAUSE_PANEL = {
-    panel: { x: 46, y: 168, w: 283, h: 320 },
+    panel: { x: 46, y: 168, w: 283, h: 344 },
     resume: { x: 74, y: 288, w: 227, h: 48 },
     restart: { x: 74, y: 348, w: 227, h: 44 },
-    home: { x: 74, y: 404, w: 227, h: 44 },
+    home: { x: 74, y: 400, w: 227, h: 44 },
+    vibrate: { x: 74, y: 452, w: 227, h: 30 },
 };
 function drawPauseOverlay(ctx, s) {
     ctx.save();
@@ -2519,10 +2537,34 @@ function drawPauseOverlay(ctx, s) {
     btn(exports.PAUSE_PANEL.resume, '继续游戏', true);
     btn(exports.PAUSE_PANEL.restart, '重开本关', false);
     btn(exports.PAUSE_PANEL.home, '返回主页', false);
+    const VB = exports.PAUSE_PANEL.vibrate;
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(91,75,72,0.6)';
+    ctx.font = '12px -apple-system, sans-serif';
+    ctx.fillText('震动反馈', VB.x + 6, VB.y + VB.h / 2);
+    const swW = 44;
+    const swH = 22;
+    const swX = VB.x + VB.w - swW - 4;
+    const swY = VB.y + (VB.h - swH) / 2;
+    const on = config_1.FEEDBACK.vibrate;
+    roundRect(ctx, swX, swY, swW, swH, swH / 2);
+    ctx.fillStyle = on ? '#F0873C' : 'rgba(91,75,72,0.18)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(on ? swX + swW - swH / 2 : swX + swH / 2, swY + swH / 2, swH / 2 - 3, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFDFA';
+    ctx.fill();
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(91,75,72,0.45)';
+    ctx.font = '10px -apple-system, sans-serif';
+    ctx.fillText(on ? '开' : '关', swX - 8, VB.y + VB.h / 2);
+    ctx.restore();
 }
 function hitPauseBtn(x, y) {
     const P = exports.PAUSE_PANEL;
-    for (const k of ['resume', 'restart', 'home']) {
+    for (const k of ['resume', 'restart', 'home', 'vibrate']) {
         const R = P[k];
         if (x >= R.x && x <= R.x + R.w && y >= R.y && y <= R.y + R.h)
             return k;
@@ -2629,7 +2671,7 @@ function drawTalentStrip(ctx, s) {
     ctx.fillText(text, T.x + T.w / 2, T.y + T.h / 2 + 1);
     ctx.restore();
 }
-exports.CAT_HOUSE_ENTRY = { w: 84, h: 24, x: 244, y: 72, iconR: 8 };
+exports.CAT_HOUSE_ENTRY = { w: 84, h: 24, x: 252, y: 90, iconR: 8 };
 function drawCatHouseEntry(ctx, s) {
     const E = exports.CAT_HOUSE_ENTRY;
     ctx.save();
@@ -3913,7 +3955,7 @@ exports.SIDE_BAR = {
     x: 348,
     r: 18,
     items: [
-        { kind: 'shake', y: 196, label: '震动' },
+        { kind: 'settings', y: 196, label: '设置' },
         { kind: 'undo', y: 268, label: '回退' },
         { kind: 'drum', y: 340, label: '滚筒' },
         { kind: 'restart', y: 412, label: '重开' },
@@ -3926,7 +3968,20 @@ function drawItemIcon(ctx, kind, cx, cy, color) {
     ctx.lineWidth = 2;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    if (kind === 'shake') {
+    if (kind === 'settings') {
+        for (let i = 0; i < 3; i++) {
+            const yy = cy - 7 + i * 7;
+            ctx.beginPath();
+            ctx.moveTo(cx - 9, yy);
+            ctx.lineTo(cx + 9, yy);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(cx + (i === 1 ? -4 : 4), yy, 2.6, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+        }
+    }
+    else if (kind === 'shake') {
         roundRect(ctx, cx - 6, cy - 10, 12, 20, 3);
         ctx.stroke();
         for (const dir of [-1, 1]) {
@@ -3981,7 +4036,7 @@ function drawItemIcon(ctx, kind, cx, cy, color) {
 function drawSideBar(ctx, s) {
     const B = exports.SIDE_BAR;
     for (const it of B.items) {
-        const isItem = it.kind === 'shake' || it.kind === 'undo' || it.kind === 'drum';
+        const isItem = it.kind === 'undo' || it.kind === 'drum';
         const left = isItem ? s.itemCount(it.kind) : -1;
         const on = isItem ? left > 0 : true;
         const sw = B.r * 2 + 8;
