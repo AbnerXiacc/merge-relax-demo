@@ -60,7 +60,7 @@ exports.PHYSICS = {
     restitution: 0.26,
     airFriction: 0.999,
     groundFriction: 0.94,
-    rollFriction: 0.997,
+    rollFriction: 0.985,
     sleepSpeed: 18,
     maxStepDistance: 4.5,
 };
@@ -417,8 +417,8 @@ function collideGround(b, w) {
         b.vx *= w.rollFriction;
     }
 }
-const TOPPLE_CHANCE = 0.08;
-const TOPPLE_SPEED = 16;
+const TOPPLE_CHANCE = 0.02;
+const TOPPLE_SPEED = 6;
 function applyToplle(upper, w) {
     var _a, _b;
     if (upper.asleep)
@@ -434,14 +434,47 @@ function applyToplle(upper, w) {
     upper.asleep = false;
     upper.vx += (Math.random() < 0.5 ? -1 : 1) * TOPPLE_SPEED;
 }
-function applyContactFriction(a, b, w) {
-    if (Math.abs(a.y - b.y) < (a.r + b.r) * 0.55)
-        return;
-    const damp = 1 - (1 - w.rollFriction) * 0.6;
+function applyContactFriction(a, b, nx, ny, effA, effB, effSum) {
     a.omega = a.vx / a.r;
     b.omega = b.vx / b.r;
-    a.vx *= damp;
-    b.vx *= damp;
+    if (effSum <= 0)
+        return;
+    const tx = -ny;
+    const ty = nx;
+    const vtA = a.vx * tx + a.vy * ty;
+    const vtB = b.vx * tx + b.vy * ty;
+    const vRel = vtA - vtB;
+    const stack = Math.abs(ny) > 0.75;
+    const mu = stack ? 0.45 : 0.12;
+    const dvT = -vRel * mu;
+    if (effA > 0) {
+        a.vx += dvT * tx * (effA / effSum);
+        a.vy += dvT * ty * (effA / effSum);
+    }
+    if (effB > 0) {
+        b.vx -= dvT * tx * (effB / effSum);
+        b.vy -= dvT * ty * (effB / effSum);
+    }
+    const massGap = effA === 0 || effB === 0 || effA / effB > 5 || effB / effA > 5;
+    if (stack && massGap && Math.abs(vRel) < 18) {
+        const va = a.vx * tx + a.vy * ty;
+        const vb = b.vx * tx + b.vy * ty;
+        const diff = va - vb;
+        if (effA > 0 && effB > 0) {
+            a.vx -= diff * tx * (effA / effSum);
+            a.vy -= diff * ty * (effA / effSum);
+            b.vx += diff * tx * (effB / effSum);
+            b.vy += diff * ty * (effB / effSum);
+        }
+        else if (effB > 0) {
+            b.vx += diff * tx;
+            b.vy += diff * ty;
+        }
+        else if (effA > 0) {
+            a.vx -= diff * tx;
+            a.vy -= diff * ty;
+        }
+    }
 }
 function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
     var _a, _b;
@@ -488,7 +521,7 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
             const nx = dx / dist;
             const ny = dy / dist;
             const overlap = minDist - dist;
-            const push = Math.min(overlap + 0.04, 6);
+            const push = Math.min(overlap + 0.04, 2.5);
             const statA = a.asleep || a.landed;
             const statB = b.asleep || b.landed;
             const mA = a.r * a.r * a.r * (statA ? 3 : 1);
@@ -526,7 +559,7 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
                 b.vx += jImp * nx * effB;
                 b.vy += jImp * ny * effB;
             }
-            applyContactFriction(a, b, w);
+            applyContactFriction(a, b, nx, ny, effA, effB, effSum);
             if (Math.abs(ny) > 0.9 && Math.abs(vn) < 30) {
                 applyToplle(a.y < b.y ? a : b, w);
             }
@@ -3351,7 +3384,7 @@ function drawHome(ctx, s) {
     ctx.fillText('点住左右拖动瞄准，松手落球 · 两只同款猫会合成', config_1.DESIGN_WIDTH / 2, py + 11);
     ctx.fillStyle = 'rgba(91,75,72,0.28)';
     ctx.font = '8px -apple-system, sans-serif';
-    ctx.fillText('v0.0.18', config_1.DESIGN_WIDTH / 2, py + 35);
+    ctx.fillText('v0.0.19', config_1.DESIGN_WIDTH / 2, py + 35);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
 }
