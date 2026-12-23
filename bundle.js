@@ -1284,13 +1284,6 @@ const launchBest = parseInt((0, adapter_1.getLaunchQuery)().b || '', 10);
 if (Number.isFinite(launchBest) && launchBest > 0)
     state.inviteBest = launchBest;
 (0, adapter_1.enableShareMenu)(() => (0, config_1.shareTitle)(state.score, state.best, state.stage), 'assets/share.png', () => `b=${state.best}`);
-const savedCat = (0, adapter_1.getSavedCatPhoto)();
-if (savedCat) {
-    (0, adapter_1.loadImage)(savedCat).then((img) => {
-        if (img)
-            state.userCatImage = img;
-    });
-}
 const ART_CAT_COUNT = 30;
 for (let i = 0; i < ART_CAT_COUNT; i++) {
     const idx = i;
@@ -1331,23 +1324,6 @@ function adRefill(kind) {
         }
     });
 }
-function changeCatPhoto() {
-    (0, adapter_1.pickCatPhoto)().then((path) => {
-        if (!path) {
-            (0, adapter_1.toast)('没选图，继续用随机小猫');
-            return;
-        }
-        (0, adapter_1.loadImage)(path).then((img) => {
-            if (img) {
-                state.userCatImage = img;
-                (0, adapter_1.toast)('换好了，这只猫归你了');
-            }
-            else {
-                (0, adapter_1.toast)('这张图读不出来，换一张试试');
-            }
-        });
-    });
-}
 (0, adapter_1.onTouchStart)((cx, cy) => {
     const p = toDesign(cx, cy);
     dbgStart++;
@@ -1355,9 +1331,6 @@ function changeCatPhoto() {
     if (state.catHouseOpen) {
         if ((0, renderer_1.hitCatHouseClose)(p.x, p.y)) {
             state.catHouseOpen = false;
-        }
-        else if ((0, renderer_1.hitCatHouseUpload)(p.x, p.y)) {
-            changeCatPhoto();
         }
         else if ((0, renderer_1.hitCatHousePrev)(p.x, p.y)) {
             state.catHousePage = Math.max(0, state.catHousePage - 1);
@@ -1734,7 +1707,6 @@ exports.hitReadyTalents = hitReadyTalents;
 exports.hitReadyCatHouse = hitReadyCatHouse;
 exports.hitReadyStart = hitReadyStart;
 exports.hitCatHouseClose = hitCatHouseClose;
-exports.hitCatHouseUpload = hitCatHouseUpload;
 exports.hitStartButton = hitStartButton;
 exports.hitItemButton = hitItemButton;
 exports.hitBarRestart = hitBarRestart;
@@ -2094,7 +2066,7 @@ function drawCatChip(ctx, cx, cy, r, s) {
         ctx.fill();
         ctx.globalAlpha = 1;
     }
-    const img = s.userCatImage || s.catImages[s.catVariant % config_1.CAT_KINDS.length];
+    const img = s.catImages[s.catVariant % config_1.CAT_KINDS.length];
     if (img) {
         ctx.save();
         ctx.beginPath();
@@ -2522,8 +2494,7 @@ exports.CAT_HOUSE_LAYOUT = {
     top: 146,
     prevBtn: { x: 34, y: 474, w: 40, h: 34 },
     nextBtn: { x: config_1.DESIGN_WIDTH - 74, y: 474, w: 40, h: 34 },
-    uploadBtn: { w: 180, h: 44, y: 524 },
-    closeBtn: { w: 180, h: 44, y: 576 },
+    closeBtn: { w: 200, h: 46, y: 552 },
 };
 exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT.cols * exports.CAT_HOUSE_LAYOUT.rows;
 exports.CAT_HOUSE_PAGES = Math.ceil(config_1.CAT_KINDS.length / exports.CATS_PER_PAGE);
@@ -2542,10 +2513,6 @@ const hitCatHousePrev = (x, y) => inRect(x, y, exports.CAT_HOUSE_LAYOUT.prevBtn)
 exports.hitCatHousePrev = hitCatHousePrev;
 const hitCatHouseNext = (x, y) => inRect(x, y, exports.CAT_HOUSE_LAYOUT.nextBtn);
 exports.hitCatHouseNext = hitCatHouseNext;
-function hitCatHouseUpload(x, y) {
-    const r = catHouseButtonRect(exports.CAT_HOUSE_LAYOUT.uploadBtn);
-    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
-}
 function drawCatHouse(ctx, s) {
     const L = exports.CAT_HOUSE_LAYOUT;
     ctx.save();
@@ -2622,14 +2589,6 @@ function drawCatHouse(ctx, s) {
         ctx.font = '12px -apple-system, sans-serif';
         ctx.fillText(`${page + 1} / ${exports.CAT_HOUSE_PAGES}`, config_1.DESIGN_WIDTH / 2, L.prevBtn.y + 22);
     }
-    const up = catHouseButtonRect(L.uploadBtn);
-    roundRect(ctx, up.x, up.y, up.w, up.h, 22);
-    ctx.fillStyle = '#FB923C';
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 15px -apple-system, sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('换成我的猫', config_1.DESIGN_WIDTH / 2, up.y + up.h / 2 + 1);
     const cl = catHouseButtonRect(L.closeBtn);
     roundRect(ctx, cl.x, cl.y, cl.w, cl.h, 22);
     ctx.fillStyle = 'rgba(91,75,72,0.10)';
