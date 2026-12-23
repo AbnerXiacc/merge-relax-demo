@@ -2012,7 +2012,7 @@ exports.SLOTS = [
     {
         key: 'panel_ear', group: 'result', use: '猫耳面板底（含两只猫耳，内容区留空）',
         w: 327, h: 400, slack: '高拉伸',
-        ins: { l: 96, t: 210, r: 96, b: 126 }, pad: { l: 20, t: 70, r: 20, b: 26 },
+        ins: { l: 96, t: 200, r: 96, b: 126 }, pad: { l: 20, t: 68, r: 20, b: 26 },
         states: ['default'],
     },
     {
@@ -2032,6 +2032,22 @@ exports.SLOTS = [
     {
         key: 'icon_reward_cat', group: 'result', use: '奖励格图标：猫脸（小猫 +1）',
         w: 18, h: 18, slack: '定尺', states: ['default'],
+    },
+    {
+        key: 'deco_victory_cat', group: 'result', use: '过关页缎带下的举奖杯橘猫 + 左右两只小猫',
+        w: 230, h: 138, slack: '定尺', states: ['default'],
+    },
+    {
+        key: 'icon_coin', group: 'result', use: '奖励格图标：金币堆',
+        w: 18, h: 18, slack: '定尺', states: ['default'],
+    },
+    {
+        key: 'icon_fish', group: 'result', use: '奖励格图标：小鱼干',
+        w: 18, h: 18, slack: '定尺', states: ['default'],
+    },
+    {
+        key: 'deco_panel_cat', group: 'result', use: '过关页面板左下探头小猫',
+        w: 72, h: 70, slack: '定尺', states: ['default'],
     },
     {
         key: 'icon_reward_flag', group: 'result', use: '奖励格图标：旗（下一关目标）',
@@ -2457,7 +2473,7 @@ function drawPauseOverlay(ctx, s) {
     ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
     ctx.restore();
     const P = exports.PAUSE_PANEL.panel;
-    if (drawSlot(ctx, s, 'panel_ear', P.x, P.y, P.w, P.h)) {
+    if (drawPanelEar(ctx, s, P.x, P.y, P.w, P.h)) {
     }
     else {
         panel(ctx, P.x, P.y, P.w, P.h, 22);
@@ -3320,7 +3336,7 @@ function drawCatHouse(ctx, s) {
     const pct = Math.round(ratio * 100);
     ctx.fillText(pages > 1
         ? `当前解锁进度: ${pct}% · ${page + 1}/${pages} 页 · 解锁更多猫咪获得专属特权！`
-        : `当前解锁进度: ${pct}% · 解锁更多猫咪获得专属特权！`, config_1.DESIGN_WIDTH / 2, 521);
+        : `当前解锁进度: ${pct}% · 解锁更多猫咪获得专属特权！`, config_1.DESIGN_WIDTH / 2, 510);
     const btn = (r, label, primary) => {
         ctx.save();
         if (drawSlot(ctx, s, primary ? 'btn_primary' : 'btn_secondary', r.x, r.y, r.w, r.h)) {
@@ -3416,22 +3432,29 @@ function drawCatFace(ctx, cx, cy, r, body, ear) {
     ctx.fill();
 }
 exports.RESULT_VICTORY = {
-    panel: { x: 20, y: 238, w: 335, h: 402 },
-    stars: { y: 312, gap: 64, r: 22 },
+    panel: { x: 24, y: 238, w: 327, h: 402 },
+    stars: { y: 314, gap: 68, r: 25 },
     scoreY: 358,
     reward: { x: 34, y: 382, w: 307, h: 92 },
-    unlock: { x: 30, y: 476, w: 315, h: 42 },
+    unlock: { x: 36, y: 476, w: 303, h: 42 },
     next: { x: 72, y: 530, w: 200, h: 48 },
     share: { x: 286, y: 534, w: 64, h: 40 },
 };
 exports.RESULT_OVER = {
-    panel: { x: 26, y: 92, w: 323, h: 452 },
+    panel: { x: 26, y: 92, w: 323, h: 474 },
     band: { h: 54 },
     stat: { x: 44, y: 296, w: 287, h: 92 },
     revive: { x: 54, y: 400, w: 267, h: 48 },
     again: { x: 54, y: 456, w: 267, h: 44 },
     homeY: 420,
 };
+function drawPanelEar(ctx, s, x, y, w, h) {
+    const img = uiArt(s, 'panel_ear');
+    if (!img)
+        return false;
+    ctx.drawImage(img, x, y, w, h);
+    return true;
+}
 function drawStar(ctx, cx, cy, r, on) {
     ctx.beginPath();
     for (let i = 0; i < 10; i++) {
@@ -3559,10 +3582,11 @@ function drawVictory(ctx, s) {
             ctx.restore();
         }
     }
+    drawSlot(ctx, s, 'deco_victory_cat', (config_1.DESIGN_WIDTH - 256) / 2, P.y - 104, 256, 154);
     const earArt = !!uiArt(s, 'panel_ear');
     if (!earArt)
         drawCatEars(ctx, config_1.DESIGN_WIDTH / 2, P.y, 122, 38, '#F6BE97');
-    if (!drawSlot(ctx, s, 'panel_ear', P.x, P.y, P.w, P.h)) {
+    if (!drawPanelEar(ctx, s, P.x, P.y, P.w, P.h)) {
         ctx.save();
         ctx.shadowColor = 'rgba(120,70,50,0.28)';
         ctx.shadowBlur = 18;
@@ -3596,6 +3620,11 @@ function drawVictory(ctx, s) {
     ctx.fillText(fmtNum(s.stageProgress), config_1.DESIGN_WIDTH / 2 + 20, V.scoreY);
     ctx.textAlign = 'center';
     const R = V.reward;
+    ctx.save();
+    roundRect(ctx, R.x - 8, R.y - 16, R.w + 16, 108, 14);
+    ctx.fillStyle = 'rgba(255,243,214,0.8)';
+    ctx.fill();
+    ctx.restore();
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(138,100,73,0.85)';
     ctx.font = 'bold 11px -apple-system, sans-serif';
@@ -3610,11 +3639,12 @@ function drawVictory(ctx, s) {
         const cx = R.x + R.w * (i + 0.5) / 3;
         const ic = R.y + 32;
         if (i === 0) {
-            if (!drawSlot(ctx, s, 'icon_reward_star', cx - icoR, ic - icoR, icoR * 2, icoR * 2))
+            if (!drawSlot(ctx, s, 'icon_coin', cx - icoR, ic - icoR, icoR * 2, icoR * 2))
                 drawStar(ctx, cx, ic, icoR * 0.85, true);
         }
         else if (i === 1) {
-            drawFish(ctx, cx, ic, icoR);
+            if (!drawSlot(ctx, s, 'icon_fish', cx - icoR, ic - icoR, icoR * 2, icoR * 2))
+                drawFish(ctx, cx, ic, icoR);
         }
         else if (drawSlot(ctx, s, 'icon_reward_cat', cx - icoR, ic - icoR, icoR * 2, icoR * 2)) {
         }
@@ -3680,6 +3710,7 @@ function drawVictory(ctx, s) {
     ctx.font = 'bold 12px -apple-system, sans-serif';
     ctx.fillText('分享', SH.x + SH.w / 2, SH.y + SH.h / 2 + 1);
     ctx.textBaseline = 'alphabetic';
+    drawSlot(ctx, s, 'deco_panel_cat', P.x + 2, P.y + P.h - 66, 64, 62);
     ctx.fillStyle = 'rgba(122,90,70,0.5)';
     ctx.font = '10px -apple-system, sans-serif';
     ctx.fillText('已自动存入猫舍', config_1.DESIGN_WIDTH / 2, P.y + P.h - 16);
