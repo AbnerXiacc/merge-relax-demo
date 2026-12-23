@@ -45,6 +45,23 @@
 (function () {
   const canvas = document.getElementById('cv');
   const DESIGN_W = 375, DESIGN_H = 667, DPR = 2;
+  // ?vw=390&vh=844&dpr=3&safeTop=47&safeBottom=34 —— 模拟真机竖屏，用于适配验收
+  const Q = new URLSearchParams(location.search);
+  const VW = +(Q.get('vw') || 0);
+  const VH = +(Q.get('vh') || 0);
+  const VDPR = +(Q.get('dpr') || 0);
+  const ST = +(Q.get('safeTop') || 0);
+  const SB = +(Q.get('safeBottom') || 0);
+  if (VW && VH) {
+    const stage = document.getElementById('stage');
+    stage.style.width = VW + 'px';
+    stage.style.height = VH + 'px';
+    stage.style.borderRadius = '0';
+    stage.style.boxShadow = 'none';
+    canvas.style.width = VW + 'px';
+    canvas.style.height = VH + 'px';
+    document.body.style.background = '#000';
+  }
 
   // 把浏览器指针坐标换算成「画布内、设计分辨率」坐标，
   // 再包成微信的 TouchEvent 结构交给 adapter（它内部读 e.touches[0].clientX）
@@ -65,10 +82,12 @@
 
   window.wx = {
     getWindowInfo: () => ({
-      windowWidth: DESIGN_W,
-      windowHeight: DESIGN_H,
-      pixelRatio: DPR,
-      safeArea: { top: 20 },
+      windowWidth: VW || DESIGN_W,
+      windowHeight: VH || DESIGN_H,
+      pixelRatio: VDPR || DPR,
+      safeArea: VW
+        ? { top: ST, bottom: VH - SB, left: 0, right: VW }
+        : { top: 20 },
     }),
     createCanvas: () => canvas,
 
@@ -106,6 +125,12 @@
   (function fitStage() {
     const stage = document.getElementById('stage');
     function apply() {
+      if (VW && VH) {
+        // 模拟真机时按窗口把 390x844 的舞台整体缩放，方便一屏看全
+        const k = Math.min(1, (window.innerWidth - 20) / VW, (window.innerHeight - 20) / VH);
+        stage.style.transform = 'scale(' + k + ')';
+        return;
+      }
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const s = Math.min(vw / 395, vh / 690, 1); // 留一点边距

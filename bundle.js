@@ -343,12 +343,18 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.computeViewport = computeViewport;
 exports.screenToDesign = screenToDesign;
 exports.designToScreen = designToScreen;
-function computeViewport(windowWidth, windowHeight, pixelRatio, designWidth, designHeight) {
+function computeViewport(windowWidth, windowHeight, pixelRatio, designWidth, designHeight, safeTop = 0, safeBottom = 0) {
     const scale = windowWidth / designWidth;
     const drawK = scale * pixelRatio;
     const drawH = windowHeight / scale;
-    const offsetY = drawH > designHeight ? (drawH - designHeight) / 2 : 0;
-    return { scale, drawK, drawH, offsetY };
+    const topInset = Math.max(0, safeTop / scale);
+    const bottomInset = Math.max(0, safeBottom / scale);
+    let offsetY = 0;
+    if (drawH > designHeight) {
+        const slack = drawH - topInset - bottomInset - designHeight;
+        offsetY = topInset + Math.max(0, slack / 2);
+    }
+    return { scale, drawK, drawH, offsetY, topInset, bottomInset };
 }
 function screenToDesign(x, y, vp) {
     return { x: x / vp.scale, y: y / vp.scale - vp.offsetY };
@@ -1576,7 +1582,7 @@ const canvas = (0, adapter_1.createCanvas)();
 const ctx = canvas.getContext('2d');
 canvas.width = Math.round(info.windowWidth * info.pixelRatio);
 canvas.height = Math.round(info.windowHeight * info.pixelRatio);
-const vp = (0, layout_1.computeViewport)(info.windowWidth, info.windowHeight, info.pixelRatio, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+const vp = (0, layout_1.computeViewport)(info.windowWidth, info.windowHeight, info.pixelRatio, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT, info.safeTop, info.safeBottom);
 const scale = vp.scale;
 const drawK = vp.drawK;
 const drawH = vp.drawH;
@@ -1968,6 +1974,7 @@ function loop(ts) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(drawK, 0, 0, drawK, 0, offsetY * drawK);
     try {
+        (0, renderer_1.drawBackdropBleed)(ctx, state, offsetY, drawH - offsetY - config_1.DESIGN_HEIGHT);
         (0, renderer_1.render)(ctx, state);
     }
     catch (e) {
@@ -2023,10 +2030,13 @@ function getWindowInfo() {
             windowWidth: info.windowWidth,
             windowHeight: info.windowHeight,
             pixelRatio: info.pixelRatio || 1,
-            safeTop: info.safeArea ? info.safeArea.top : 20,
+            safeTop: Math.max(20, info.safeArea ? info.safeArea.top : 20, 44),
+            safeBottom: info.safeArea
+                ? Math.max(0, info.windowHeight - info.safeArea.bottom)
+                : 0,
         };
     }
-    return { windowWidth: 375, windowHeight: 667, pixelRatio: 2, safeTop: 20 };
+    return { windowWidth: 375, windowHeight: 667, pixelRatio: 2, safeTop: 20, safeBottom: 0 };
 }
 function createCanvas() {
     return wx.createCanvas();
@@ -2464,6 +2474,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TALENT_PANEL = exports.SIDE_BAR = exports.RESULT_OVER = exports.RESULT_VICTORY = exports.hitCatHouseShop = exports.SHOP_TABS = exports.SHOP_CELLS = exports.SHOP_LAYOUT = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.hitCatHouseUnlock = exports.hitCatHouseInteract = exports.hitCatHouseBack = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = exports.HOME_WALLET = exports.HOME_DECO = exports.HOME = exports.READY_TALENT = exports.CAT_HOUSE_ENTRY = exports.PAUSE_PANEL = exports.TALENT_STRIP = exports.EVO = exports.JAR = exports.HUD_BTNS = exports.HUD_CARDS = void 0;
 exports.uiArt = uiArt;
 exports.drawSlot = drawSlot;
+exports.drawBackdropBleed = drawBackdropBleed;
 exports.hitHudBtn = hitHudBtn;
 exports.hitPauseBtn = hitPauseBtn;
 exports.hitCatChip = hitCatChip;
@@ -2587,7 +2598,7 @@ exports.HUD_BTNS = {
 };
 exports.JAR = { x: 10, y: 96, w: 326, h: 490, r: 26 };
 exports.EVO = { x: 12, y: 592, w: 351, h: 52 };
-exports.TALENT_STRIP = { x: 12, y: 648, w: 351, h: 16 };
+exports.TALENT_STRIP = { x: 12, y: 646, w: 351, h: 18 };
 function panel(ctx, x, y, w, h, r, fill = 'rgba(255,252,249,0.94)') {
     ctx.save();
     ctx.shadowColor = 'rgba(198,142,124,0.22)';
@@ -2621,6 +2632,31 @@ function drawPaw(ctx, cx, cy, r) {
         ctx.beginPath();
         ctx.arc(cx + dx * r, cy + dy * r, r * 0.27, 0, Math.PI * 2);
         ctx.fill();
+    }
+}
+function drawBackdropBleed(ctx, s, topBleed, bottomBleed) {
+    if (topBleed <= 0 && bottomBleed <= 0)
+        return;
+    const bg = s.uiImages.bg_game;
+    if (bg) {
+        const iw = bg.width;
+        const ih = bg.height;
+        const srcH = Math.max(1, Math.round(ih * 0.01));
+        if (topBleed > 0) {
+            ctx.drawImage(bg, 0, 0, iw, srcH, 0, -topBleed - 1, config_1.DESIGN_WIDTH, topBleed + 1);
+        }
+        if (bottomBleed > 0) {
+            ctx.drawImage(bg, 0, ih - srcH, iw, srcH, 0, config_1.DESIGN_HEIGHT, config_1.DESIGN_WIDTH, bottomBleed + 1);
+        }
+        return;
+    }
+    if (topBleed > 0) {
+        ctx.fillStyle = '#FFF7F2';
+        ctx.fillRect(0, -topBleed - 1, config_1.DESIGN_WIDTH, topBleed + 1);
+    }
+    if (bottomBleed > 0) {
+        ctx.fillStyle = '#FFE3E6';
+        ctx.fillRect(0, config_1.DESIGN_HEIGHT, config_1.DESIGN_WIDTH, bottomBleed + 1);
     }
 }
 function drawBackdrop(ctx, s) {
@@ -3457,7 +3493,7 @@ function drawHome(ctx, s) {
     ctx.fillText('点住左右拖动瞄准，松手落球 · 两只同款猫会合成', config_1.DESIGN_WIDTH / 2, py + 11);
     ctx.fillStyle = 'rgba(91,75,72,0.28)';
     ctx.font = '8px -apple-system, sans-serif';
-    ctx.fillText('v0.0.20', config_1.DESIGN_WIDTH / 2, py + 35);
+    ctx.fillText('v0.0.21', config_1.DESIGN_WIDTH / 2, py + 35);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
 }
@@ -4615,8 +4651,8 @@ function drawComboAndToast(ctx, s) {
     }
 }
 exports.SIDE_BAR = {
-    x: 348,
-    r: 18,
+    x: 353,
+    r: 15,
     items: [
         { kind: 'settings', y: 196, label: '设置' },
         { kind: 'undo', y: 268, label: '回退' },
