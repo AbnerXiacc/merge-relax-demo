@@ -372,6 +372,7 @@ exports.createBall = createBall;
 exports.resetIdCounter = resetIdCounter;
 exports.substep = substep;
 exports.stepWorld = stepWorld;
+const config_1 = require("../config");
 let nextId = 1;
 function createBall(x, y, level, radius) {
     return {
@@ -505,7 +506,6 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
         collideGround(b, w);
     }
     const toMerge = [];
-    const maxTouch = new Map();
     const burstGroups = [];
     for (let i = 0; i < balls.length; i++) {
         for (let j = i + 1; j < balls.length; j++) {
@@ -515,15 +515,6 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
             const dy = b.y - a.y;
             const dist = Math.hypot(dx, dy);
             const minDist = a.r + b.r;
-            if (allowMerge &&
-                a.level >= maxLevel &&
-                b.level >= maxLevel &&
-                dist > 0 &&
-                dist < minDist + 2) {
-                const k = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
-                if (!maxTouch.has(k))
-                    maxTouch.set(k, [a, b]);
-            }
             if (dist >= minDist || dist === 0)
                 continue;
             if (allowMerge && a.level === b.level && a.level < maxLevel) {
@@ -611,35 +602,10 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
                 b.y = b.r;
         }
     }
-    if (maxTouch.size >= 3) {
-        const ids = [];
-        const byId = new Map();
-        for (const [p, q] of maxTouch.values()) {
-            if (!byId.has(p.id)) {
-                byId.set(p.id, p);
-                ids.push(p.id);
-            }
-            if (!byId.has(q.id)) {
-                byId.set(q.id, q);
-                ids.push(q.id);
-            }
-        }
-        const touches = (x, y) => maxTouch.has(x < y ? `${x}-${y}` : `${y}-${x}`);
-        let found = null;
-        for (let i = 0; i < ids.length && !found; i++) {
-            for (let j = i + 1; j < ids.length && !found; j++) {
-                if (!touches(ids[i], ids[j]))
-                    continue;
-                for (let k = j + 1; k < ids.length; k++) {
-                    if (touches(ids[i], ids[k]) && touches(ids[j], ids[k])) {
-                        found = [byId.get(ids[i]), byId.get(ids[j]), byId.get(ids[k])];
-                        break;
-                    }
-                }
-            }
-        }
-        if (found)
-            burstGroups.push(found);
+    if (allowMerge) {
+        const maxBalls = balls.filter((b) => b.level >= maxLevel && b.landed);
+        if (maxBalls.length >= config_1.BURST_NEED)
+            burstGroups.push(maxBalls.slice());
     }
     if (burstGroups.length > 0) {
         const dead = new Set();
@@ -3493,7 +3459,7 @@ function drawHome(ctx, s) {
     ctx.fillText('点住左右拖动瞄准，松手落球 · 两只同款猫会合成', config_1.DESIGN_WIDTH / 2, py + 11);
     ctx.fillStyle = 'rgba(91,75,72,0.28)';
     ctx.font = '8px -apple-system, sans-serif';
-    ctx.fillText('v0.0.21', config_1.DESIGN_WIDTH / 2, py + 35);
+    ctx.fillText('v0.0.22', config_1.DESIGN_WIDTH / 2, py + 35);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
 }
