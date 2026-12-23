@@ -36,7 +36,7 @@
 __def("config.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DEAL_OFF = exports.DEAL_COUNT = exports.RARITY_ORDER = exports.RARITY = exports.CAT_RARITY = exports.CAT_SERIES_TABS = exports.CAT_SERIES = exports.TALENT_SLOTS = exports.TALENT_GROUPS = exports.TALENT_UNLOCK_COUNT = exports.ITEMS = exports.PREVIEW = exports.COMBO = exports.CLEAR = exports.SHARE_TITLES = exports.FEEDBACK = exports.CAT_TOTAL_CAP = exports.CAT_CAP_PER_KIND = exports.CAT_COLORS = exports.CAT_KINDS = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
+exports.DEAL_OFF = exports.DEAL_COUNT = exports.RARITY_ORDER = exports.RARITY = exports.CAT_RARITY = exports.CAT_SERIES_TABS = exports.CAT_SERIES = exports.TALENT_SLOTS = exports.TALENT_GROUPS = exports.TALENT_UNLOCK_COUNT = exports.ITEMS = exports.PREVIEW = exports.COMBO = exports.CLEAR = exports.SHARE_TITLES = exports.FEEDBACK = exports.CAT_TOTAL_CAP = exports.CAT_CAP_PER_KIND = exports.CAT_COLORS = exports.CAT_KINDS = exports.OVER_LINES = exports.RULES = exports.STAGE = exports.LAYOUT = exports.PHYSICS = exports.SPAWN_LEVELS = exports.BURST_NEED = exports.MAX_LEVEL = exports.LEVELS = exports.DESIGN_HEIGHT = exports.DESIGN_WIDTH = void 0;
 exports.stageTarget = stageTarget;
 exports.pickOverLine = pickOverLine;
 exports.shareTitle = shareTitle;
@@ -45,15 +45,15 @@ exports.DESIGN_WIDTH = 375;
 exports.DESIGN_HEIGHT = 667;
 exports.LEVELS = [
     { r: 0, color: '#FFFFFF', name: '空' },
-    { r: 13, color: '#FFD9C7', name: '小奶猫' },
-    { r: 19, color: '#F6D6E4', name: '布偶猫' },
-    { r: 28, color: '#FFE9AE', name: '三花猫' },
-    { r: 41, color: '#BBD5E8', name: '蓝猫' },
-    { r: 59, color: '#FFC08A', name: '橘猫' },
-    { r: 86, color: '#C9B8F2', name: '大胖猫' },
-    { r: 124, color: '#F79A7A', name: '大肥猫' },
+    { r: 10.5, color: '#FFD9C7', name: '小奶猫' },
+    { r: 14.9, color: '#F6D6E4', name: '布偶猫' },
+    { r: 21.1, color: '#FFE9AE', name: '三花猫' },
+    { r: 29.9, color: '#BBD5E8', name: '蓝猫' },
+    { r: 42.4, color: '#FFC08A', name: '橘猫' },
+    { r: 60, color: '#F79A7A', name: '大肥猫' },
 ];
 exports.MAX_LEVEL = exports.LEVELS.length - 1;
+exports.BURST_NEED = 3;
 exports.SPAWN_LEVELS = [1, 1, 2, 2, 3];
 exports.PHYSICS = {
     gravity: 2100,
@@ -499,7 +499,8 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
         collideGround(b, w);
     }
     const toMerge = [];
-    const toBurst = [];
+    const maxTouch = new Map();
+    const burstGroups = [];
     for (let i = 0; i < balls.length; i++) {
         for (let j = i + 1; j < balls.length; j++) {
             const a = balls[i];
@@ -508,14 +509,19 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
             const dy = b.y - a.y;
             const dist = Math.hypot(dx, dy);
             const minDist = a.r + b.r;
+            if (allowMerge &&
+                a.level >= maxLevel &&
+                b.level >= maxLevel &&
+                dist > 0 &&
+                dist < minDist + 2) {
+                const k = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
+                if (!maxTouch.has(k))
+                    maxTouch.set(k, [a, b]);
+            }
             if (dist >= minDist || dist === 0)
                 continue;
             if (allowMerge && a.level === b.level && a.level < maxLevel) {
                 toMerge.push([a, b]);
-                continue;
-            }
-            if (allowMerge && a.level === b.level && a.level >= maxLevel) {
-                toBurst.push([a, b]);
                 continue;
             }
             const nx = dx / dist;
@@ -599,16 +605,54 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
                 b.y = b.r;
         }
     }
-    if (toBurst.length > 0) {
+    if (maxTouch.size >= 3) {
+        const ids = [];
+        const byId = new Map();
+        for (const [p, q] of maxTouch.values()) {
+            if (!byId.has(p.id)) {
+                byId.set(p.id, p);
+                ids.push(p.id);
+            }
+            if (!byId.has(q.id)) {
+                byId.set(q.id, q);
+                ids.push(q.id);
+            }
+        }
+        const touches = (x, y) => maxTouch.has(x < y ? `${x}-${y}` : `${y}-${x}`);
+        let found = null;
+        for (let i = 0; i < ids.length && !found; i++) {
+            for (let j = i + 1; j < ids.length && !found; j++) {
+                if (!touches(ids[i], ids[j]))
+                    continue;
+                for (let k = j + 1; k < ids.length; k++) {
+                    if (touches(ids[i], ids[k]) && touches(ids[j], ids[k])) {
+                        found = [byId.get(ids[i]), byId.get(ids[j]), byId.get(ids[k])];
+                        break;
+                    }
+                }
+            }
+        }
+        if (found)
+            burstGroups.push(found);
+    }
+    if (burstGroups.length > 0) {
         const dead = new Set();
-        for (const [a, b] of toBurst) {
-            if (dead.has(a.id) || dead.has(b.id))
-                continue;
-            dead.add(a.id);
-            dead.add(b.id);
-            const x = (a.x + b.x) / 2;
-            const y = (a.y + b.y) / 2;
-            merges.push({ level: a.level, newLevel: 0, x, y, score: a.level * 20, burst: true });
+        for (const group of burstGroups) {
+            let sx = 0;
+            let sy = 0;
+            for (const b of group) {
+                sx += b.x;
+                sy += b.y;
+                dead.add(b.id);
+            }
+            merges.push({
+                level: group[0].level,
+                newLevel: 0,
+                x: sx / group.length,
+                y: sy / group.length,
+                score: group[0].level * 20 * group.length,
+                burst: true,
+            });
         }
         for (let i = balls.length - 1; i >= 0; i--) {
             if (dead.has(balls[i].id))
@@ -691,6 +735,7 @@ class GameState {
         this.stage = 1;
         this.bestStage = 1;
         this.todayBest = 0;
+        this.endlessBest = 0;
         this.todayKey = 0;
         this.stageStartScore = 0;
         this.status = 'ready';
@@ -735,6 +780,7 @@ class GameState {
         this.catFlash = 0;
         this.shake = 0;
         this.mode = 'merge';
+        this.endless = false;
         this.clearTimeLeft = 0;
         this.clearTarget = 0;
         this.clearScore = 0;
@@ -748,6 +794,7 @@ class GameState {
         this.bestFlushed = 0;
         this.undoSnapshot = null;
         this.best = storage.get('best') || 0;
+        this.endlessBest = storage.get('endlessBest') || 0;
         this.bestStage = storage.get('bestStage') || 1;
         this.todayKey = dayKey();
         if (storage.get('dayKey') === this.todayKey) {
@@ -873,12 +920,14 @@ class GameState {
         return all.filter((i) => config_1.CAT_RARITY[i] === this.shopFilter);
     }
     get target() {
-        return (0, config_1.stageTarget)(this.stage);
+        return this.endless ? Number.POSITIVE_INFINITY : (0, config_1.stageTarget)(this.stage);
     }
     get stageProgress() {
         return this.score - this.stageStartScore;
     }
     get stageRatio() {
+        if (!isFinite(this.target))
+            return 0;
         return Math.max(0, Math.min(1, this.stageProgress / this.target));
     }
     reset() {
@@ -993,9 +1042,16 @@ class GameState {
             this.storage.set('dayKey', key);
             this.storage.set('dayBest', 0);
         }
-        if (this.score > this.todayBest) {
+        if (!this.endless && this.score > this.todayBest) {
             this.todayBest = this.score;
             this.storage.set('dayBest', this.todayBest);
+        }
+        if (this.endless) {
+            if (this.score <= this.endlessBest)
+                return;
+            this.endlessBest = this.score;
+            this.storage.set('endlessBest', this.endlessBest);
+            return;
         }
         if (this.score <= this.best)
             return;
@@ -1771,6 +1827,12 @@ function adRefill(kind) {
     }
     if (state.status === 'ready') {
         if ((0, renderer_1.hitReadyStart)(p.x, p.y)) {
+            state.endless = false;
+            state.reset();
+            return;
+        }
+        if ((0, renderer_1.hitReadyEndless)(p.x, p.y)) {
+            state.endless = true;
             state.reset();
             return;
         }
@@ -2409,6 +2471,7 @@ exports.render = render;
 exports.hitReadyTalents = hitReadyTalents;
 exports.hitReadyCatHouse = hitReadyCatHouse;
 exports.hitHomeWallet = hitHomeWallet;
+exports.hitReadyEndless = hitReadyEndless;
 exports.hitReadyStart = hitReadyStart;
 exports.catKindIndices = catKindIndices;
 exports.catHousePages = catHousePages;
@@ -2673,7 +2736,7 @@ function drawHud(ctx, s) {
     ctx.fillText(scoreTxt, S.x + 14, S.y + 48);
     ctx.fillStyle = 'rgba(91,75,72,0.42)';
     ctx.font = '8.5px -apple-system, sans-serif';
-    ctx.fillText(`历史最高 ${s.best}`, S.x + 14, S.y + 63);
+    ctx.fillText(s.endless ? `无尽最高 ${s.endlessBest}` : `历史最高 ${s.best}`, S.x + 14, S.y + 63);
     const ratio = Math.max(0, Math.min(1, s.stageProgress / Math.max(1, s.target)));
     const cx = S.x + S.w - 27;
     const cy = S.y + 46;
@@ -2696,7 +2759,7 @@ function drawHud(ctx, s) {
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(91,75,72,0.62)';
     ctx.font = 'bold 9px -apple-system, sans-serif';
-    ctx.fillText(`第${s.stage}关`, cx, cy + 3);
+    ctx.fillText(s.endless ? '无尽' : `第${s.stage}关`, cx, cy + 3);
     panelA(ctx, s, 'card_next', N.x, N.y, N.w, N.h, 16);
     const preview = s.previewLevels;
     ctx.textAlign = 'center';
@@ -3176,8 +3239,9 @@ exports.HOME = {
     start: { x: (config_1.DESIGN_WIDTH - 212) / 2, y: 424, w: 212, h: 78 },
     title: { x: (config_1.DESIGN_WIDTH - 300) / 2, y: 40, w: 300, h: 75 },
     room: { x: 11.5, y: 118, w: 352, h: 241 },
-    card: { x: 24, y: 512, w: 152, h: 46 },
-    card2: { x: 199, y: 512, w: 152, h: 46 },
+    card: { x: 31.5, y: 512, w: 98, h: 46 },
+    card2: { x: 138.5, y: 512, w: 98, h: 46 },
+    card3: { x: 245.5, y: 512, w: 98, h: 46 },
 };
 exports.HOME_DECO = (() => {
     const rs = [15, 20, 27, 36, 47];
@@ -3355,24 +3419,33 @@ function drawHome(ctx, s) {
     ctx.restore();
     const C = exports.HOME.card;
     homeTile(ctx, C.x, C.y, C.w, C.h);
-    drawCatChip(ctx, C.x + 26, C.y + C.h / 2, 13, s);
+    drawCatChip(ctx, C.x + 18, C.y + C.h / 2, 10, s);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(91,75,72,0.78)';
-    ctx.font = 'bold 12px -apple-system, sans-serif';
-    ctx.fillText('猫舍收藏', C.x + 44, C.y + 18);
+    ctx.font = 'bold 11px -apple-system, sans-serif';
+    ctx.fillText('猫舍收藏', C.x + 33, C.y + 18);
     ctx.fillStyle = 'rgba(91,75,72,0.45)';
-    ctx.font = '9px -apple-system, sans-serif';
-    ctx.fillText(`${s.cats}/${s.catCap} 只 · 点进猫舍`, C.x + 44, C.y + 33);
+    ctx.font = '8.5px -apple-system, sans-serif';
+    ctx.fillText(`${s.cats}/${s.catCap} 只`, C.x + 33, C.y + 32);
     const C2 = exports.HOME.card2;
     homeTile(ctx, C2.x, C2.y, C2.w, C2.h);
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(91,75,72,0.78)';
-    ctx.font = 'bold 12px -apple-system, sans-serif';
-    ctx.fillText('今日最佳', C2.x + 14, C2.y + 18);
+    ctx.font = 'bold 11px -apple-system, sans-serif';
+    ctx.fillText('今日最佳', C2.x + 12, C2.y + 18);
     ctx.fillStyle = s.todayBest > 0 ? '#E8642F' : 'rgba(91,75,72,0.35)';
-    ctx.font = 'bold 15px -apple-system, sans-serif';
-    ctx.fillText(s.todayBest > 0 ? String(s.todayBest) : '—', C2.x + 14, C2.y + 34);
+    ctx.font = 'bold 14px -apple-system, sans-serif';
+    ctx.fillText(s.todayBest > 0 ? String(s.todayBest) : '—', C2.x + 12, C2.y + 33);
+    const C3 = exports.HOME.card3;
+    homeTile(ctx, C3.x, C3.y, C3.w, C3.h);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(91,75,72,0.78)';
+    ctx.font = 'bold 11px -apple-system, sans-serif';
+    ctx.fillText('无尽模式', C3.x + 12, C3.y + 18);
+    ctx.fillStyle = s.endlessBest > 0 ? '#E8642F' : 'rgba(91,75,72,0.35)';
+    ctx.font = 'bold 14px -apple-system, sans-serif';
+    ctx.fillText(s.endlessBest > 0 ? String(s.endlessBest) : '不设上限', C3.x + 12, C3.y + 33);
     const py = 578;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -3384,7 +3457,7 @@ function drawHome(ctx, s) {
     ctx.fillText('点住左右拖动瞄准，松手落球 · 两只同款猫会合成', config_1.DESIGN_WIDTH / 2, py + 11);
     ctx.fillStyle = 'rgba(91,75,72,0.28)';
     ctx.font = '8px -apple-system, sans-serif';
-    ctx.fillText('v0.0.19', config_1.DESIGN_WIDTH / 2, py + 35);
+    ctx.fillText('v0.0.20', config_1.DESIGN_WIDTH / 2, py + 35);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
 }
@@ -3397,6 +3470,10 @@ function hitHomeWallet(x, y) {
         if (inRect(x, y, exports.HOME_WALLET[i]))
             return i;
     return -1;
+}
+function hitReadyEndless(x, y) {
+    const C = exports.HOME.card3;
+    return x >= C.x && x <= C.x + C.w && y >= C.y && y <= C.y + C.h;
 }
 function hitReadyStart(x, y) {
     const S = exports.HOME.start;
@@ -4418,7 +4495,7 @@ function drawOver(ctx, s) {
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(122,90,70,0.6)';
     ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText(`历史最高 ${fmtNum(s.best)}`, D.x + D.w - 14, D.y + 22);
+    ctx.fillText(s.endless ? `无尽最高 ${fmtNum(s.endlessBest)}` : `历史最高 ${fmtNum(s.best)}`, D.x + D.w - 14, D.y + 22);
     const ratio = Math.max(0, Math.min(1, s.stageProgress / Math.max(1, s.target)));
     const barX = D.x + 14;
     const barW = D.w - 28;
@@ -4426,15 +4503,19 @@ function drawOver(ctx, s) {
     roundRect(ctx, barX, barY2, barW, 10, 5);
     ctx.fillStyle = 'rgba(190,150,120,0.25)';
     ctx.fill();
-    roundRect(ctx, barX, barY2, Math.max(8, barW * ratio), 10, 5);
-    ctx.fillStyle = '#F2A24A';
-    ctx.fill();
+    if (!s.endless) {
+        roundRect(ctx, barX, barY2, Math.max(8, barW * ratio), 10, 5);
+        ctx.fillStyle = '#F2A24A';
+        ctx.fill();
+    }
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(122,90,70,0.7)';
     ctx.font = '10px -apple-system, sans-serif';
-    ctx.fillText(`达成 ${Math.round(ratio * 100)}% · 第 ${s.stage} 关 ${s.stageProgress}/${s.target}`, barX, D.y + 72);
+    ctx.fillText(s.endless
+        ? `无尽模式 · 本局 ${fmtNum(s.score)} 分`
+        : `达成 ${Math.round(ratio * 100)}% · 第 ${s.stage} 关 ${s.stageProgress}/${s.target}`, barX, D.y + 72);
     ctx.textAlign = 'right';
-    ctx.fillText(`最高关卡 第 ${s.bestStage} 关`, D.x + D.w - 14, D.y + 72);
+    ctx.fillText(s.endless ? `无尽最高 ${fmtNum(s.endlessBest)}` : `最高关卡 第 ${s.bestStage} 关`, D.x + D.w - 14, D.y + 72);
     const RV = O.revive;
     const canRevive = !s.reviveUsed;
     ctx.save();
@@ -4458,7 +4539,7 @@ function drawOver(ctx, s) {
     ctx.stroke();
     ctx.fillStyle = '#B57A46';
     ctx.font = 'bold 14px -apple-system, sans-serif';
-    ctx.fillText('从第 1 关重新开始', AG.x + AG.w / 2, AG.y + AG.h / 2 + 1);
+    ctx.fillText(s.endless ? '再来一局（无尽）' : '从第 1 关重新开始', AG.x + AG.w / 2, AG.y + AG.h / 2 + 1);
     const hw = 118;
     const hh = 30;
     const hx = (config_1.DESIGN_WIDTH - hw) / 2;
