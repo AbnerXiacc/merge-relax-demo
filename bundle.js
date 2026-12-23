@@ -2309,6 +2309,10 @@ function drawBackdrop(ctx, s) {
 }
 function drawJar(ctx, s) {
     const J = exports.JAR;
+    if (drawSlot(ctx, s, 'jar_body', J.x, J.y, J.w, J.h)) {
+        drawJarCat(ctx, s);
+        return;
+    }
     ctx.save();
     roundRect(ctx, J.x, J.y, J.w, J.h, J.r);
     const g = ctx.createLinearGradient(0, J.y, 0, J.y + J.h);
@@ -2325,6 +2329,10 @@ function drawJar(ctx, s) {
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.restore();
+    drawJarCat(ctx, s);
+}
+function drawJarCat(ctx, s) {
+    const J = exports.JAR;
     const cx = J.x + 32;
     const cy = J.y + 4;
     ctx.save();
@@ -2444,7 +2452,7 @@ function hitHudBtn(x, y) {
 }
 exports.PAUSE_PANEL = {
     panel: { x: 46, y: 168, w: 283, h: 320 },
-    resume: { x: 74, y: 300, w: 227, h: 48 },
+    resume: { x: 74, y: 306, w: 227, h: 46 },
     restart: { x: 74, y: 358, w: 227, h: 44 },
     home: { x: 74, y: 412, w: 227, h: 44 },
 };
@@ -2454,38 +2462,44 @@ function drawPauseOverlay(ctx, s) {
     ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
     ctx.restore();
     const P = exports.PAUSE_PANEL.panel;
-    panel(ctx, P.x, P.y, P.w, P.h, 22);
-    ctx.save();
-    ctx.fillStyle = 'rgba(255,252,249,0.98)';
-    for (const dx of [-46, 46]) {
-        ctx.beginPath();
-        ctx.moveTo(config_1.DESIGN_WIDTH / 2 + dx - 26, P.y + 8);
-        ctx.lineTo(config_1.DESIGN_WIDTH / 2 + dx + 26, P.y + 8);
-        ctx.lineTo(config_1.DESIGN_WIDTH / 2 + dx, P.y - 30);
-        ctx.closePath();
-        ctx.fill();
+    if (drawSlot(ctx, s, 'panel_ear', P.x, P.y, P.w, P.h)) {
     }
-    ctx.restore();
+    else {
+        panel(ctx, P.x, P.y, P.w, P.h, 22);
+    }
+    if (!uiArt(s, 'panel_ear')) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(255,252,249,0.98)';
+        for (const dx of [-46, 46]) {
+            ctx.beginPath();
+            ctx.moveTo(config_1.DESIGN_WIDTH / 2 + dx - 26, P.y + 8);
+            ctx.lineTo(config_1.DESIGN_WIDTH / 2 + dx + 26, P.y + 8);
+            ctx.lineTo(config_1.DESIGN_WIDTH / 2 + dx, P.y - 30);
+            ctx.closePath();
+            ctx.fill();
+        }
+        ctx.restore();
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#E8642F';
     ctx.font = 'bold 21px -apple-system, sans-serif';
-    ctx.fillText('暂停中', config_1.DESIGN_WIDTH / 2, P.y + 52);
+    ctx.fillText('暂停中', config_1.DESIGN_WIDTH / 2, P.y + 72);
     ctx.fillStyle = 'rgba(91,75,72,0.5)';
     ctx.font = '10px -apple-system, sans-serif';
-    ctx.fillText(`第 ${s.stage} 关 · 当前 ${s.score} 分`, config_1.DESIGN_WIDTH / 2, P.y + 74);
+    ctx.fillText(`第 ${s.stage} 关 · 当前 ${s.score} 分`, config_1.DESIGN_WIDTH / 2, P.y + 92);
     ctx.save();
-    roundRect(ctx, P.x + 24, P.y + 92, P.w - 48, 36, 18);
+    roundRect(ctx, P.x + 24, P.y + 104, P.w - 48, 32, 16);
     ctx.fillStyle = 'rgba(255,235,216,0.92)';
     ctx.fill();
     ctx.restore();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#6B4A34';
     ctx.font = 'bold 11px -apple-system, sans-serif';
-    ctx.fillText('震动反馈', P.x + 40, P.y + 114);
+    ctx.fillText('震动反馈', P.x + 40, P.y + 124);
     ctx.textAlign = 'right';
     ctx.fillStyle = config_1.FEEDBACK.vibrate ? '#E8642F' : 'rgba(91,75,72,0.42)';
-    ctx.fillText(config_1.FEEDBACK.vibrate ? '开' : '关', P.x + P.w - 40, P.y + 114);
+    ctx.fillText(config_1.FEEDBACK.vibrate ? '开' : '关', P.x + P.w - 40, P.y + 124);
     const btn = (r, label, primary) => {
         ctx.save();
         roundRect(ctx, r.x, r.y, r.w, r.h, r.h / 2);
@@ -2573,7 +2587,7 @@ function drawClearHud(ctx, s) {
 }
 function drawEvolutionChain(ctx, s) {
     const E = exports.EVO;
-    panel(ctx, E.x, E.y, E.w, E.h, 15, 'rgba(255,252,249,0.90)');
+    panelA(ctx, s, 'card_evo', E.x, E.y, E.w, E.h, 15, 'rgba(255,252,249,0.90)');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(122,90,70,0.6)';
@@ -2604,12 +2618,14 @@ function drawTalentStrip(ctx, s) {
         .map((g) => g.short);
     const text = names.length > 0 ? `天赋激活：${names.join(' · ')}` : '未带天赋，去选两个加成';
     ctx.save();
-    roundRect(ctx, T.x, T.y, T.w, T.h, T.h / 2);
-    ctx.fillStyle = 'rgba(255,252,249,0.78)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    if (!drawSlot(ctx, s, 'strip_talent', T.x, T.y, T.w, T.h, names.length > 0 ? 'active' : 'empty')) {
+        roundRect(ctx, T.x, T.y, T.w, T.h, T.h / 2);
+        ctx.fillStyle = 'rgba(255,252,249,0.78)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(91,75,72,0.55)';
@@ -2730,6 +2746,9 @@ function render(ctx, s) {
         ctx.fillText(label, config_1.DESIGN_WIDTH / 2, dangerY + 0.5);
         ctx.restore();
         for (const bx of [exports.JAR.x + 14, exports.JAR.x + exports.JAR.w - 14]) {
+            const st = s.dangerTimer > 0 ? 'alert' : 'idle';
+            if (drawSlot(ctx, s, 'danger_bell', bx - 6, dangerY - 7, 12, 14, st))
+                continue;
             ctx.save();
             ctx.beginPath();
             ctx.arc(bx, dangerY, 3.2, 0, Math.PI * 2);
@@ -3042,7 +3061,7 @@ exports.CAT_HOUSE_LAYOUT = {
     top: 112,
     back: { x: 12, y: 20, w: 38, h: 38 },
     tabs: { y: 72, h: 28, gap: 6 },
-    prevBtn: { x: 18, y: 496, w: 30, h: 26 },
+    prevBtn: { x: 20, y: 484, w: 28, h: 22 },
     nextBtn: { x: config_1.DESIGN_WIDTH - 48, y: 496, w: 30, h: 26 },
     interact: { x: 24, y: 522, w: 150, h: 34 },
     unlock: { x: 201, y: 522, w: 150, h: 34 },
@@ -3123,41 +3142,57 @@ function drawCatHouse(ctx, s) {
         ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
     }
     const B = L.back;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(B.x + B.w / 2, B.y + B.h / 2, B.w / 2, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,252,249,0.92)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(233,186,160,0.7)';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(B.x + 23, B.y + 11);
-    ctx.lineTo(B.x + 14, B.y + 19);
-    ctx.lineTo(B.x + 23, B.y + 27);
-    ctx.strokeStyle = '#8A6A52';
-    ctx.lineWidth = 2.4;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-    ctx.restore();
-    ctx.save();
-    ctx.translate(config_1.DESIGN_WIDTH / 2, 52);
-    ctx.rotate(-0.015);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = 'bold 23px -apple-system, sans-serif';
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = 'rgba(255,255,255,0.96)';
-    ctx.strokeText('猫舍收藏', -34, 0);
-    ctx.fillStyle = '#8A5A3C';
-    ctx.fillText('猫舍收藏', -34, 0);
-    ctx.font = 'bold 15px -apple-system, sans-serif';
-    ctx.lineWidth = 4;
-    ctx.strokeText(`(${owned}/${total})`, 62, 3);
-    ctx.fillStyle = '#E8873C';
-    ctx.fillText(`(${owned}/${total})`, 62, 3);
-    ctx.restore();
+    if (!drawSlot(ctx, s, 'btn_back', B.x, B.y, B.w, B.h)) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(B.x + B.w / 2, B.y + B.h / 2, B.w / 2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,252,249,0.92)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(233,186,160,0.7)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(B.x + 23, B.y + 11);
+        ctx.lineTo(B.x + 14, B.y + 19);
+        ctx.lineTo(B.x + 23, B.y + 27);
+        ctx.strokeStyle = '#8A6A52';
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+        ctx.restore();
+    }
+    if (drawSlot(ctx, s, 'word_house_title', 44, 28, 288, 42)) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 18px -apple-system, sans-serif';
+        ctx.fillStyle = '#8A5A3A';
+        ctx.fillText('猫舍收藏', 172, 50);
+        ctx.font = 'bold 14px -apple-system, sans-serif';
+        ctx.fillStyle = '#E8873C';
+        ctx.fillText(`(${owned}/${total})`, 246, 51);
+        ctx.restore();
+    }
+    else {
+        ctx.save();
+        ctx.translate(config_1.DESIGN_WIDTH / 2, 52);
+        ctx.rotate(-0.015);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 23px -apple-system, sans-serif';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'rgba(255,255,255,0.96)';
+        ctx.strokeText('猫舍收藏', -34, 0);
+        ctx.fillStyle = '#8A5A3C';
+        ctx.fillText('猫舍收藏', -34, 0);
+        ctx.font = 'bold 15px -apple-system, sans-serif';
+        ctx.lineWidth = 4;
+        ctx.strokeText(`(${owned}/${total})`, 62, 3);
+        ctx.fillStyle = '#E8873C';
+        ctx.fillText(`(${owned}/${total})`, 62, 3);
+        ctx.restore();
+    }
     const rects = catTabRects();
     config_1.CAT_SERIES_TABS.forEach((t, i) => {
         const r = rects[i];
@@ -3255,7 +3290,7 @@ function drawCatHouse(ctx, s) {
         ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = locked ? 'rgba(138,116,100,0.7)' : '#7A5A46';
         ctx.font = 'bold 10.5px -apple-system, sans-serif';
-        ctx.fillText(kind.name, cx, y + L.cellH - 8);
+        ctx.fillText(kind.name, cx, y + L.cellH - 11);
         const tag = locked ? '未解锁' : full ? '已集满' : '已收集';
         const tagState = locked ? 'locked' : full ? 'full' : 'owned';
         ctx.save();
@@ -3275,17 +3310,34 @@ function drawCatHouse(ctx, s) {
         ctx.restore();
     }
     if (pages > 1) {
-        drawArrow(ctx, L.prevBtn, page > 0 ? '#8A6A52' : 'rgba(91,75,72,0.16)', -1);
-        drawArrow(ctx, L.nextBtn, page < pages - 1 ? '#8A6A52' : 'rgba(91,75,72,0.16)', 1);
+        if (!drawSlot(ctx, s, 'btn_nav', L.prevBtn.x, L.prevBtn.y, L.prevBtn.w, L.prevBtn.h, page > 0 ? 'on' : 'off')) {
+            drawArrow(ctx, L.prevBtn, page > 0 ? '#8A6A52' : 'rgba(91,75,72,0.16)', -1);
+        }
+        if (!drawSlot(ctx, s, 'btn_nav', L.nextBtn.x, L.nextBtn.y, L.nextBtn.w, L.nextBtn.h, page < pages - 1 ? 'on' : 'off')) {
+            drawArrow(ctx, L.nextBtn, page < pages - 1 ? '#8A6A52' : 'rgba(91,75,72,0.16)', 1);
+        }
+    }
+    const barW = 240;
+    const barX = (config_1.DESIGN_WIDTH - barW) / 2;
+    const barY = 489;
+    if (drawSlot(ctx, s, 'bar_progress', barX, barY, barW, 12, 'track')) {
+        const fw = Math.max(0, Math.min(1, ratio)) * barW;
+        if (fw > 2) {
+            ctx.save();
+            roundRect(ctx, barX, barY, Math.max(12, fw), 12, 6);
+            ctx.clip();
+            drawSlot(ctx, s, 'bar_progress', barX, barY, barW, 12, 'fill');
+            ctx.restore();
+        }
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = 'rgba(122,90,70,0.72)';
-    ctx.font = '10.5px -apple-system, sans-serif';
+    ctx.font = '10px -apple-system, sans-serif';
     const pct = Math.round(ratio * 100);
     ctx.fillText(pages > 1
         ? `当前解锁进度: ${pct}% · ${page + 1}/${pages} 页 · 解锁更多猫咪获得专属特权！`
-        : `当前解锁进度: ${pct}% · 解锁更多猫咪获得专属特权！`, config_1.DESIGN_WIDTH / 2, 512);
+        : `当前解锁进度: ${pct}% · 解锁更多猫咪获得专属特权！`, config_1.DESIGN_WIDTH / 2, 521);
     const btn = (r, label, primary) => {
         ctx.save();
         if (drawSlot(ctx, s, primary ? 'btn_primary' : 'btn_secondary', r.x, r.y, r.w, r.h)) {
@@ -3484,8 +3536,26 @@ function drawVictory(ctx, s) {
     ctx.save();
     ctx.fillStyle = 'rgba(58,40,34,0.42)';
     ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
-    drawRibbon(ctx, '过关大吉！', '合成大肥猫！');
-    drawCatEars(ctx, config_1.DESIGN_WIDTH / 2, P.y, 122, 38, '#F6BE97');
+    drawSlot(ctx, s, 'deco_confetti', 0, 0, config_1.DESIGN_WIDTH, 180);
+    if (!drawSlot(ctx, s, 'ribbon_gold', 0, 8, config_1.DESIGN_WIDTH, 90, 'win')) {
+        drawRibbon(ctx, '过关大吉！', '合成大肥猫！');
+    }
+    else {
+        if (!s.uiImages['ribbon_gold@win_text']) {
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#8A4A14';
+            ctx.font = 'bold 21px -apple-system, sans-serif';
+            ctx.fillText('过关大吉！', config_1.DESIGN_WIDTH / 2, 38);
+            ctx.font = 'bold 12.5px -apple-system, sans-serif';
+            ctx.fillText('合成大肥猫！', config_1.DESIGN_WIDTH / 2, 60);
+            ctx.restore();
+        }
+    }
+    const earArt = !!uiArt(s, 'panel_ear');
+    if (!earArt)
+        drawCatEars(ctx, config_1.DESIGN_WIDTH / 2, P.y, 122, 38, '#F6BE97');
     if (!drawSlot(ctx, s, 'panel_ear', P.x, P.y, P.w, P.h)) {
         ctx.save();
         ctx.shadowColor = 'rgba(120,70,50,0.28)';
@@ -3503,7 +3573,10 @@ function drawVictory(ctx, s) {
     const ratio = Math.min(1, s.stageProgress / Math.max(1, s.target));
     const stars = ratio >= 1 ? 3 : ratio >= 0.7 ? 2 : 1;
     for (let i = 0; i < 3; i++) {
-        drawStar(ctx, config_1.DESIGN_WIDTH / 2 + (i - 1) * V.stars.gap, V.stars.y, V.stars.r, i < stars);
+        const cx = config_1.DESIGN_WIDTH / 2 + (i - 1) * V.stars.gap;
+        if (!drawSlot(ctx, s, 'star', cx - V.stars.r, V.stars.y - V.stars.r, V.stars.r * 2, V.stars.r * 2, i < stars ? 'on' : 'off')) {
+            drawStar(ctx, cx, V.stars.y, V.stars.r, i < stars);
+        }
     }
     ctx.textAlign = 'center';
     ctx.fillStyle = '#8A6449';
@@ -3540,10 +3613,14 @@ function drawVictory(ctx, s) {
         const cx = R.x + R.w * (i + 0.5) / 3;
         const iy = R.y + 40;
         if (i === 0) {
-            drawStar(ctx, cx - 24, iy + 4, 9, true);
+            if (!drawSlot(ctx, s, 'icon_reward_star', cx - 33, iy - 5, 18, 18))
+                drawStar(ctx, cx - 24, iy + 4, 9, true);
         }
         else if (i === 1) {
-            drawCatChip(ctx, cx - 24, iy + 4, 9, s);
+            if (!drawSlot(ctx, s, 'icon_reward_cat', cx - 33, iy - 5, 18, 18))
+                drawCatChip(ctx, cx - 24, iy + 4, 9, s);
+        }
+        else if (drawSlot(ctx, s, 'icon_reward_flag', cx - 33, iy - 5, 18, 18)) {
         }
         else {
             ctx.save();
@@ -3602,15 +3679,18 @@ function drawVictory(ctx, s) {
     ctx.font = 'bold 17px -apple-system, sans-serif';
     ctx.fillText('下一关', N.x + N.w / 2, N.y + N.h / 2 + 1);
     const SH = V.share;
+    const shImgOk = drawSlot(ctx, s, 'btn_share', SH.x, SH.y, SH.w, SH.h);
     const shg = ctx.createLinearGradient(0, SH.y, 0, SH.y + SH.h);
     shg.addColorStop(0, '#FFBFC9');
     shg.addColorStop(1, '#F2909F');
-    roundRect(ctx, SH.x, SH.y, SH.w, SH.h, SH.h / 2);
-    ctx.fillStyle = shg;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
+    if (!shImgOk) {
+        roundRect(ctx, SH.x, SH.y, SH.w, SH.h, SH.h / 2);
+        ctx.fillStyle = shg;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+    }
     ctx.fillStyle = '#B57A46';
     ctx.font = 'bold 11px -apple-system, sans-serif';
     ctx.fillStyle = '#ffffff';
@@ -3628,7 +3708,9 @@ function drawOver(ctx, s) {
     ctx.save();
     ctx.fillStyle = 'rgba(58,40,34,0.46)';
     ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
-    drawCatEars(ctx, config_1.DESIGN_WIDTH / 2, P.y, 126, 40, '#F6BE97');
+    const overEarArt = !!uiArt(s, 'panel_ear');
+    if (!overEarArt)
+        drawCatEars(ctx, config_1.DESIGN_WIDTH / 2, P.y, 126, 40, '#F6BE97');
     ctx.save();
     ctx.shadowColor = 'rgba(120,70,50,0.3)';
     ctx.shadowBlur = 20;
@@ -3640,12 +3722,14 @@ function drawOver(ctx, s) {
     ctx.save();
     roundRect(ctx, P.x, P.y, P.w, P.h, 26);
     ctx.clip();
-    const bandG = ctx.createLinearGradient(0, P.y, 0, P.y + O.band.h);
-    bandG.addColorStop(0, '#FCE09A');
-    bandG.addColorStop(0.55, '#F5BE55');
-    bandG.addColorStop(1, '#ECA43A');
-    ctx.fillStyle = bandG;
-    ctx.fillRect(P.x, P.y, P.w, O.band.h);
+    if (!drawSlot(ctx, s, 'band_top', P.x, P.y, P.w, O.band.h, 'over')) {
+        const bandG = ctx.createLinearGradient(0, P.y, 0, P.y + O.band.h);
+        bandG.addColorStop(0, '#FCE09A');
+        bandG.addColorStop(0.55, '#F5BE55');
+        bandG.addColorStop(1, '#ECA43A');
+        ctx.fillStyle = bandG;
+        ctx.fillRect(P.x, P.y, P.w, O.band.h);
+    }
     ctx.restore();
     roundRect(ctx, P.x, P.y, P.w, P.h, 26);
     ctx.strokeStyle = 'rgba(255,255,255,0.95)';
@@ -3885,9 +3969,12 @@ function drawSideBar(ctx, s) {
         const isItem = it.kind === 'shake' || it.kind === 'undo' || it.kind === 'drum';
         const left = isItem ? s.itemCount(it.kind) : -1;
         const on = isItem ? left > 0 : true;
-        const slot = s.uiImages[isItem && !on ? 'slot_off' : 'slot_on'];
         const sw = B.r * 2 + 8;
-        if (slot) {
+        const slotState = isItem ? (on ? 'usable' : 'empty') : 'usable';
+        if (drawSlot(ctx, s, 'slot_item', B.x - sw / 2, it.y - sw / 2 + 3, sw, sw, slotState)) {
+        }
+        else if (s.uiImages[isItem && !on ? 'slot_off' : 'slot_on']) {
+            const slot = s.uiImages[isItem && !on ? 'slot_off' : 'slot_on'];
             ctx.drawImage(slot, B.x - sw / 2, it.y - sw / 2 + 3, sw, sw);
         }
         else {
@@ -3901,12 +3988,16 @@ function drawSideBar(ctx, s) {
             ctx.stroke();
             ctx.restore();
         }
-        const icon = s.uiImages[`icon_${it.kind}`];
-        if (icon) {
+        const iconKey = it.kind === 'drum' ? 'icon_drum' : `icon_${it.kind}`;
+        const iw = B.r * 1.42;
+        const iconState = isItem ? (on ? 'active' : 'default') : 'default';
+        if (drawSlot(ctx, s, iconKey, B.x - iw / 2, it.y - iw / 2 + 3, iw, iw, iconState)) {
+        }
+        else if (s.uiImages[`icon_${it.kind}`]) {
+            const icon = s.uiImages[`icon_${it.kind}`];
             ctx.save();
             if (!on && isItem)
                 ctx.globalAlpha = 0.45;
-            const iw = B.r * 1.42;
             ctx.drawImage(icon, B.x - iw / 2, it.y - iw / 2 + 3, iw, iw);
             ctx.restore();
         }
@@ -3915,15 +4006,21 @@ function drawSideBar(ctx, s) {
         }
         if (isItem) {
             ctx.save();
-            ctx.beginPath();
-            ctx.arc(B.x + B.r - 5, it.y + B.r - 6, 7.5, 0, Math.PI * 2);
-            ctx.fillStyle = on ? '#E8642F' : 'rgba(91,75,72,0.35)';
-            ctx.fill();
+            const bx = B.x + B.r - 8;
+            const by = it.y + B.r - 9;
+            if (!drawSlot(ctx, s, 'badge_count', bx - 8, by - 8, 16, 16, on ? 'normal' : 'zero')) {
+                ctx.beginPath();
+                ctx.arc(bx, by, 7.5, 0, Math.PI * 2);
+                ctx.fillStyle = on ? '#E8642F' : 'rgba(91,75,72,0.35)';
+                ctx.fill();
+            }
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillStyle = '#fff';
             ctx.font = 'bold 9px -apple-system, sans-serif';
-            ctx.fillText(on ? String(left) : '+', B.x + B.r - 5, it.y + B.r - 5);
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(on ? String(left) : '+', bx, by + 0.5);
             ctx.restore();
         }
         ctx.save();
