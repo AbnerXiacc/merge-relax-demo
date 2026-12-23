@@ -1438,12 +1438,7 @@ function adRefill(kind) {
     dbgLast = `s(${Math.round(cx)},${Math.round(cy)})>d(${Math.round(p.x)},${Math.round(p.y)})`;
     if (state.pauseOpen) {
         const which = (0, renderer_1.hitPauseBtn)(p.x, p.y);
-        if (which === 'vibrate') {
-            config_1.FEEDBACK.vibrate = !config_1.FEEDBACK.vibrate;
-            if (config_1.FEEDBACK.vibrate)
-                (0, adapter_1.vibrate)();
-        }
-        else if (which === 'resume') {
+        if (which === 'resume') {
             state.pauseOpen = false;
         }
         else if (which === 'restart') {
@@ -2452,9 +2447,9 @@ function hitHudBtn(x, y) {
 }
 exports.PAUSE_PANEL = {
     panel: { x: 46, y: 168, w: 283, h: 320 },
-    resume: { x: 74, y: 306, w: 227, h: 46 },
-    restart: { x: 74, y: 358, w: 227, h: 44 },
-    home: { x: 74, y: 412, w: 227, h: 44 },
+    resume: { x: 74, y: 288, w: 227, h: 48 },
+    restart: { x: 74, y: 348, w: 227, h: 44 },
+    home: { x: 74, y: 404, w: 227, h: 44 },
 };
 function drawPauseOverlay(ctx, s) {
     ctx.save();
@@ -2488,18 +2483,6 @@ function drawPauseOverlay(ctx, s) {
     ctx.fillStyle = 'rgba(91,75,72,0.5)';
     ctx.font = '10px -apple-system, sans-serif';
     ctx.fillText(`第 ${s.stage} 关 · 当前 ${s.score} 分`, config_1.DESIGN_WIDTH / 2, P.y + 92);
-    ctx.save();
-    roundRect(ctx, P.x + 24, P.y + 104, P.w - 48, 32, 16);
-    ctx.fillStyle = 'rgba(255,235,216,0.92)';
-    ctx.fill();
-    ctx.restore();
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#6B4A34';
-    ctx.font = 'bold 11px -apple-system, sans-serif';
-    ctx.fillText('震动反馈', P.x + 40, P.y + 124);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = config_1.FEEDBACK.vibrate ? '#E8642F' : 'rgba(91,75,72,0.42)';
-    ctx.fillText(config_1.FEEDBACK.vibrate ? '开' : '关', P.x + P.w - 40, P.y + 124);
     const btn = (r, label, primary) => {
         ctx.save();
         roundRect(ctx, r.x, r.y, r.w, r.h, r.h / 2);
@@ -2523,9 +2506,6 @@ function drawPauseOverlay(ctx, s) {
 }
 function hitPauseBtn(x, y) {
     const P = exports.PAUSE_PANEL;
-    const vr = { x: P.panel.x + 24, y: P.panel.y + 92, w: P.panel.w - 48, h: 36 };
-    if (x >= vr.x && x <= vr.x + vr.w && y >= vr.y && y <= vr.y + vr.h)
-        return 'vibrate';
     for (const k of ['resume', 'restart', 'home']) {
         const R = P[k];
         if (x >= R.x && x <= R.x + R.w && y >= R.y && y <= R.y + R.h)
@@ -3433,13 +3413,13 @@ function drawCatFace(ctx, cx, cy, r, body, ear) {
     ctx.fill();
 }
 exports.RESULT_VICTORY = {
-    panel: { x: 24, y: 138, w: 327, h: 400 },
-    stars: { y: 196, gap: 62, r: 21 },
-    scoreY: 258,
-    reward: { x: 42, y: 292, w: 291, h: 94 },
-    unlock: { x: 42, y: 396, w: 291, h: 44 },
-    next: { x: 66, y: 456, w: 190, h: 48 },
-    share: { x: 262, y: 456, w: 78, h: 48 },
+    panel: { x: 20, y: 186, w: 335, h: 340 },
+    stars: { y: 248, gap: 64, r: 22 },
+    scoreY: 292,
+    reward: { x: 34, y: 308, w: 307, h: 92 },
+    unlock: { x: 30, y: 400, w: 315, h: 42 },
+    next: { x: 78, y: 452, w: 196, h: 46 },
+    share: { x: 282, y: 454, w: 72, h: 42 },
 };
 exports.RESULT_OVER = {
     panel: { x: 26, y: 92, w: 323, h: 452 },
@@ -3530,6 +3510,29 @@ function drawCatEars(ctx, cx, topY, halfW, h, color) {
         ctx.stroke();
     }
 }
+function drawFish(ctx, cx, cy, r) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = '#F7C287';
+    ctx.strokeStyle = '#DE9A55';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.95, 0);
+    ctx.lineTo(r * 0.25, -r * 0.5);
+    ctx.lineTo(r * 0.25, r * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.15, 0, r * 0.8, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#8A5A3A';
+    ctx.beginPath();
+    ctx.arc(-r * 0.55, -r * 0.12, Math.max(1, r * 0.11), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+}
 function drawVictory(ctx, s) {
     const V = exports.RESULT_VICTORY;
     const P = V.panel;
@@ -3537,7 +3540,7 @@ function drawVictory(ctx, s) {
     ctx.fillStyle = 'rgba(58,40,34,0.42)';
     ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
     drawSlot(ctx, s, 'deco_confetti', 0, 0, config_1.DESIGN_WIDTH, 180);
-    if (!drawSlot(ctx, s, 'ribbon_gold', 0, 8, config_1.DESIGN_WIDTH, 90, 'win')) {
+    if (!drawSlot(ctx, s, 'ribbon_gold', -6, 14, config_1.DESIGN_WIDTH + 12, 92, 'win')) {
         drawRibbon(ctx, '过关大吉！', '合成大肥猫！');
     }
     else {
@@ -3547,9 +3550,9 @@ function drawVictory(ctx, s) {
             ctx.textBaseline = 'middle';
             ctx.fillStyle = '#8A4A14';
             ctx.font = 'bold 21px -apple-system, sans-serif';
-            ctx.fillText('过关大吉！', config_1.DESIGN_WIDTH / 2, 38);
+            ctx.fillText('过关大吉！', config_1.DESIGN_WIDTH / 2, 50);
             ctx.font = 'bold 12.5px -apple-system, sans-serif';
-            ctx.fillText('合成大肥猫！', config_1.DESIGN_WIDTH / 2, 60);
+            ctx.fillText('合成大肥猫！', config_1.DESIGN_WIDTH / 2, 74);
             ctx.restore();
         }
     }
@@ -3583,68 +3586,45 @@ function drawVictory(ctx, s) {
     ctx.font = 'bold 12px -apple-system, sans-serif';
     ctx.font = 'bold 15px -apple-system, sans-serif';
     ctx.fillStyle = '#8A6449';
-    ctx.fillText('本关得分：', config_1.DESIGN_WIDTH / 2 - 50, V.scoreY - 18);
+    ctx.fillText('本关得分：', config_1.DESIGN_WIDTH / 2 - 52, V.scoreY - 4);
     ctx.fillStyle = '#EF7A3C';
     ctx.font = 'bold 23px -apple-system, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(fmtNum(s.stageProgress), config_1.DESIGN_WIDTH / 2 + 16, V.scoreY - 17);
+    ctx.fillText(fmtNum(s.stageProgress), config_1.DESIGN_WIDTH / 2 + 20, V.scoreY);
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(122,90,70,0.6)';
-    ctx.font = '11px -apple-system, sans-serif';
-    ctx.fillText(`累计 ${fmtNum(s.score)} 分 · 历史最高 ${fmtNum(s.best)} 分`, config_1.DESIGN_WIDTH / 2, V.scoreY + 28);
     const R = V.reward;
-    if (!drawSlot(ctx, s, 'card_reward', R.x, R.y, R.w, R.h)) {
-        roundRect(ctx, R.x, R.y, R.w, R.h, 14);
-        ctx.fillStyle = '#FFF1E0';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(240,180,120,0.5)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-    }
+    ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(138,100,73,0.85)';
     ctx.font = 'bold 11px -apple-system, sans-serif';
-    ctx.fillText('获得奖励', R.x + R.w / 2, R.y + 16);
+    ctx.fillText('获得奖励：', R.x + R.w / 2, R.y + 2);
     const cells = [
-        ['本关得分', `+${fmtNum(s.stageProgress)}`],
-        ['小猫', s.catFlash > 0 ? '+1' : '0'],
-        ['下一关目标', fmtNum((0, config_1.stageTarget)(s.stage + 1))],
+        ['金币', `+${fmtNum(s.stageProgress)}`],
+        ['鱼干', `+${fmtNum(Math.round(s.stageProgress / 40))}`],
+        ['奶白猫咪', s.catFlash > 0 ? '+1' : '0'],
     ];
+    const icoR = 21;
     cells.forEach((c, i) => {
         const cx = R.x + R.w * (i + 0.5) / 3;
-        const iy = R.y + 40;
+        const ic = R.y + 30;
         if (i === 0) {
-            if (!drawSlot(ctx, s, 'icon_reward_star', cx - 33, iy - 5, 18, 18))
-                drawStar(ctx, cx - 24, iy + 4, 9, true);
+            if (!drawSlot(ctx, s, 'icon_reward_star', cx - icoR, ic - icoR, icoR * 2, icoR * 2))
+                drawStar(ctx, cx, ic, icoR * 0.85, true);
         }
         else if (i === 1) {
-            if (!drawSlot(ctx, s, 'icon_reward_cat', cx - 33, iy - 5, 18, 18))
-                drawCatChip(ctx, cx - 24, iy + 4, 9, s);
+            drawFish(ctx, cx, ic, icoR);
         }
-        else if (drawSlot(ctx, s, 'icon_reward_flag', cx - 33, iy - 5, 18, 18)) {
+        else if (drawSlot(ctx, s, 'icon_reward_cat', cx - icoR, ic - icoR, icoR * 2, icoR * 2)) {
         }
         else {
-            ctx.save();
-            ctx.strokeStyle = '#E8955A';
-            ctx.fillStyle = '#F7B77E';
-            ctx.lineWidth = 1.6;
-            ctx.beginPath();
-            ctx.moveTo(cx - 28, iy - 6);
-            ctx.lineTo(cx - 28, iy + 12);
-            ctx.moveTo(cx - 28, iy - 6);
-            ctx.lineTo(cx - 16, iy - 1);
-            ctx.lineTo(cx - 28, iy + 4);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-            ctx.restore();
+            drawCatChip(ctx, cx, ic, icoR * 0.9, s);
         }
-        ctx.textAlign = 'left';
+        ctx.textAlign = 'center';
         ctx.fillStyle = '#EF7A3C';
-        ctx.font = 'bold 15px -apple-system, sans-serif';
-        ctx.fillText(c[1], cx - 12, R.y + 46);
-        ctx.fillStyle = 'rgba(122,90,70,0.6)';
-        ctx.font = '10px -apple-system, sans-serif';
-        ctx.fillText(c[0], cx - 12, R.y + 66);
+        ctx.font = 'bold 14px -apple-system, sans-serif';
+        ctx.fillText(c[1], cx, ic + icoR + 15);
+        ctx.fillStyle = 'rgba(122,90,70,0.62)';
+        ctx.font = '9.5px -apple-system, sans-serif';
+        ctx.fillText(c[0], cx, ic + icoR + 29);
     });
     const U = V.unlock;
     if (!drawSlot(ctx, s, 'pill_unlock', U.x, U.y, U.w, U.h)) {
@@ -3691,11 +3671,12 @@ function drawVictory(ctx, s) {
         ctx.lineWidth = 1.4;
         ctx.stroke();
     }
-    ctx.fillStyle = '#B57A46';
-    ctx.font = 'bold 11px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 13px -apple-system, sans-serif';
+    ctx.font = 'bold 12px -apple-system, sans-serif';
     ctx.fillText('分享', SH.x + SH.w / 2, SH.y + SH.h / 2 + 1);
+    ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = 'rgba(255,248,240,0.85)';
     ctx.font = '10px -apple-system, sans-serif';
     ctx.fillText('已自动存入猫舍', config_1.DESIGN_WIDTH / 2, P.y + P.h + 18);
