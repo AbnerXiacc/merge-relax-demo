@@ -1310,6 +1310,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const config_1 = require("./config");
 const layout_1 = require("./core/layout");
 const state_1 = require("./core/state");
+const assetSlots_1 = require("./render/assetSlots");
 const renderer_1 = require("./render/renderer");
 const config_2 = require("./config");
 const adapter_1 = require("./platform/adapter");
@@ -1387,6 +1388,20 @@ const UI_ART = [
     ['icon_restart', 'assets/art/icon/icon_restart.png'],
     ['icon_home', 'assets/art/icon/icon_home.png'],
 ];
+for (const slot of assetSlots_1.SLOTS) {
+    (0, adapter_1.loadImage)(`assets/art/ui3/${slot.key}.png`).then((img) => {
+        if (img)
+            state.uiImages[slot.key] = img;
+    });
+    for (const st of slot.states) {
+        if (st === 'default')
+            continue;
+        (0, adapter_1.loadImage)(`assets/art/ui3/${slot.key}@${st}.png`).then((img) => {
+            if (img)
+                state.uiImages[`${slot.key}@${st}`] = img;
+        });
+    }
+}
 for (const [key, path] of UI_ART) {
     (0, adapter_1.loadImage)(path).then((img) => {
         if (img)
@@ -1855,10 +1870,259 @@ function showRewardedAd(adUnitId) {
 
 });
 
+__def("render/assetSlots.js", function(module, exports, require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.SLOTS = void 0;
+const P = (n) => ({ l: n, t: n, r: n, b: n });
+exports.SLOTS = [
+    {
+        key: 'card_score', group: 'game', use: '得分卡底板（当前得分/分数/历史最高）',
+        w: 190, h: 74, slack: '宽高双向拉伸',
+        ins: { l: 84, t: 84, r: 84, b: 84 }, pad: { l: 14, t: 12, r: 14, b: 12 },
+        states: ['default'],
+    },
+    {
+        key: 'card_next', group: 'game', use: '「下一只」卡底板',
+        w: 66, h: 74, slack: '高拉伸',
+        ins: { l: 72, t: 78, r: 72, b: 78 }, pad: { l: 6, t: 6, r: 6, b: 6 },
+        states: ['default'],
+    },
+    {
+        key: 'btn_square', group: 'game', use: '右上暂停/设置方钮底板',
+        w: 52, h: 30, slack: '不拉伸（定尺）',
+        ins: P(24), pad: { l: 8, t: 4, r: 8, b: 4 },
+        states: ['default', 'pressed'],
+    },
+    {
+        key: 'icon_pause', group: 'game', use: '暂停图标',
+        w: 18, h: 18, slack: '定尺', states: ['default', 'pressed'],
+    },
+    {
+        key: 'icon_gear', group: 'game', use: '设置图标',
+        w: 18, h: 18, slack: '定尺', states: ['default', 'pressed', 'off'],
+    },
+    {
+        key: 'slot_item', group: 'game', use: '右侧道具槽（震动/回退/滚筒/重开/主页共用）',
+        w: 46, h: 46, slack: '定尺',
+        ins: P(36), pad: P(6),
+        states: ['usable', 'empty', 'pressed', 'selected'],
+    },
+    {
+        key: 'icon_vibrate', group: 'game', use: '震动图标', w: 26, h: 26, slack: '定尺',
+        states: ['default', 'active'],
+    },
+    {
+        key: 'icon_undo', group: 'game', use: '回退图标', w: 26, h: 26, slack: '定尺',
+        states: ['default', 'active'],
+    },
+    {
+        key: 'icon_drum', group: 'game', use: '滚筒图标', w: 26, h: 26, slack: '定尺',
+        states: ['default', 'active'],
+    },
+    {
+        key: 'icon_restart', group: 'game', use: '重开图标', w: 26, h: 26, slack: '定尺',
+        states: ['default', 'active'],
+    },
+    {
+        key: 'icon_home', group: 'game', use: '主页图标', w: 26, h: 26, slack: '定尺',
+        states: ['default', 'active'],
+    },
+    {
+        key: 'badge_count', group: 'game', use: '道具剩余次数角标底（数字我们自己写）',
+        w: 16, h: 16, slack: '定尺', ins: P(18),
+        states: ['normal', 'zero'],
+    },
+    {
+        key: 'jar_body', group: 'game', use: '玻璃罐整只（含罐口、内壁暗边、底部反光）',
+        w: 326, h: 490, slack: '不拉伸（1:1 铺）',
+        states: ['default'],
+    },
+    {
+        key: 'danger_bell', group: 'game', use: '警戒线两端铃铛',
+        w: 12, h: 14, slack: '定尺', states: ['idle', 'alert'],
+    },
+    {
+        key: 'card_evo', group: 'game', use: '猫咪进化链底卡',
+        w: 351, h: 52, slack: '宽拉伸',
+        ins: { l: 54, t: 42, r: 54, b: 42 }, pad: { l: 10, t: 4, r: 10, b: 4 },
+        states: ['default'],
+    },
+    {
+        key: 'strip_talent', group: 'game', use: '天赋激活条底（一整条）',
+        w: 351, h: 16, slack: '宽拉伸',
+        ins: { l: 24, t: 0, r: 24, b: 0 },
+        states: ['empty', 'active'],
+    },
+    {
+        key: 'word_combo', group: 'game', use: 'COMBO 艺术字（含 ! 和 x 数字位置由我们叠）',
+        w: 132, h: 54, slack: '定尺', states: ['x2', 'x3', 'x5'],
+    },
+    {
+        key: 'word_plus', group: 'game', use: '「+150」飘字底（数字我们写，只给描边底/星点）',
+        w: 64, h: 26, slack: '定尺', states: ['default'],
+    },
+    {
+        key: 'btn_back', group: 'house', use: '左上返回圆钮',
+        w: 38, h: 38, slack: '定尺', ins: P(30), states: ['default', 'pressed'],
+    },
+    {
+        key: 'word_house_title', group: 'house', use: '「猫舍收藏」手写字标（不含 (14/30)，数字我们写）',
+        w: 168, h: 40, slack: '定尺', states: ['default'],
+    },
+    {
+        key: 'pill_tab', group: 'house', use: '筛选胶囊底板（全部/普通系/甜品系/花草系共用）',
+        w: 78, h: 28, slack: '宽拉伸',
+        ins: { l: 42, t: 24, r: 42, b: 24 }, pad: { l: 10, t: 2, r: 10, b: 2 },
+        states: ['off', 'on'],
+    },
+    {
+        key: 'card_cat', group: 'house', use: '猫舍卡片底（已收集态）',
+        w: 104, h: 88, slack: '高拉伸',
+        ins: { l: 36, t: 36, r: 36, b: 36 }, pad: { l: 6, t: 6, r: 6, b: 6 },
+        states: ['owned', 'full', 'locked', 'pressed'],
+    },
+    {
+        key: 'tag_state', group: 'house', use: '卡片右上角状态标签底（「已收集/已集满/未解锁」文字我们写）',
+        w: 44, h: 13, slack: '宽拉伸',
+        ins: { l: 15, t: 15, r: 15, b: 15 },
+        states: ['owned', 'full', 'locked'],
+    },
+    {
+        key: 'btn_nav', group: 'house', use: '翻页箭头底',
+        w: 30, h: 26, slack: '定尺', states: ['on', 'off'],
+    },
+    {
+        key: 'btn_primary', group: 'house', use: '主按钮底（合成去解锁 / 下一关 / 继续游戏同款）',
+        w: 150, h: 34, slack: '宽拉伸',
+        ins: { l: 51, t: 36, r: 51, b: 36 }, pad: { l: 14, t: 2, r: 14, b: 2 },
+        states: ['default', 'pressed', 'disabled'],
+    },
+    {
+        key: 'btn_secondary', group: 'house', use: '次按钮底（猫咪互动 / 收起 / 重开本关 / 返回主页同款白胶囊）',
+        w: 150, h: 34, slack: '宽拉伸',
+        ins: { l: 51, t: 36, r: 51, b: 36 }, pad: { l: 14, t: 2, r: 14, b: 2 },
+        states: ['default', 'pressed', 'disabled'],
+    },
+    {
+        key: 'bar_progress', group: 'house', use: '收集进度条（底 + 填充分开给）',
+        w: 240, h: 12, slack: '宽拉伸',
+        ins: { l: 18, t: 18, r: 18, b: 18 },
+        states: ['track', 'fill'],
+    },
+    {
+        key: 'ribbon_gold', group: 'result', use: '金色缎带（含左右折角与双行文字位）',
+        w: 375, h: 90, slack: '不拉伸（1:1 铺）', states: ['win', 'over'],
+    },
+    {
+        key: 'panel_ear', group: 'result', use: '猫耳面板底（含两只猫耳，内容区留空）',
+        w: 327, h: 400, slack: '高拉伸',
+        ins: { l: 96, t: 150, r: 96, b: 96 }, pad: { l: 20, t: 56, r: 20, b: 20 },
+        states: ['default'],
+    },
+    {
+        key: 'star', group: 'result', use: '星级（过关三颗）',
+        w: 42, h: 42, slack: '定尺', states: ['on', 'off'],
+    },
+    {
+        key: 'card_reward', group: 'result', use: '奖励卡底（三格）',
+        w: 291, h: 94, slack: '宽高双向拉伸',
+        ins: { l: 42, t: 42, r: 42, b: 42 }, pad: { l: 10, t: 8, r: 10, b: 8 },
+        states: ['default'],
+    },
+    {
+        key: 'icon_reward_star', group: 'result', use: '奖励格图标：星（本关得分）',
+        w: 18, h: 18, slack: '定尺', states: ['default'],
+    },
+    {
+        key: 'icon_reward_cat', group: 'result', use: '奖励格图标：猫脸（小猫 +1）',
+        w: 18, h: 18, slack: '定尺', states: ['default'],
+    },
+    {
+        key: 'icon_reward_flag', group: 'result', use: '奖励格图标：旗（下一关目标）',
+        w: 18, h: 18, slack: '定尺', states: ['default'],
+    },
+    {
+        key: 'pill_unlock', group: 'result', use: '「解锁新猫咪」行底',
+        w: 291, h: 44, slack: '宽拉伸',
+        ins: { l: 66, t: 66, r: 66, b: 66 }, pad: { l: 16, t: 2, r: 16, b: 2 },
+        states: ['default'],
+    },
+    {
+        key: 'btn_share', group: 'result', use: '粉色分享按钮底（分享喜悦）',
+        w: 84, h: 48, slack: '宽拉伸',
+        ins: { l: 72, t: 72, r: 72, b: 72 }, pad: { l: 10, t: 2, r: 10, b: 2 },
+        states: ['default', 'pressed'],
+    },
+    {
+        key: 'band_top', group: 'result', use: '失败页顶部金色标题带（「满员啦！」底）',
+        w: 323, h: 54, slack: '宽拉伸',
+        ins: { l: 78, t: 78, r: 78, b: 78 }, pad: { l: 16, t: 2, r: 80, b: 2 },
+        states: ['over'],
+    },
+    {
+        key: 'bg_game', group: 'common', use: '游戏页整页背景（奶油粉渐变 + 爪印 + 四角糖果）',
+        w: 375, h: 667, slack: '不拉伸（1:1 铺）', states: ['default'],
+    },
+    {
+        key: 'bg_house', group: 'house', use: '猫舍整页背景',
+        w: 375, h: 667, slack: '不拉伸（1:1 铺）', states: ['default'],
+    },
+    {
+        key: 'deco_confetti', group: 'result', use: '过关页撒花装饰（左右各一组，可整张透明铺）',
+        w: 375, h: 180, slack: '不拉伸（1:1 铺）', states: ['default'],
+    },
+];
+
+});
+
+__def("render/nineslice.js", function(module, exports, require){
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.nineSlice = nineSlice;
+function nineSlice(ctx, img, x, y, w, h, ins, k = 1 / 3) {
+    const sw = img.width || 0;
+    const sh = img.height || 0;
+    if (!sw || !sh)
+        return false;
+    const L = ins.l * k;
+    const T = ins.t * k;
+    const R = ins.r * k;
+    const B = ins.b * k;
+    const dw = w - L - R;
+    const dh = h - T - B;
+    const swm = sw - ins.l - ins.r;
+    const shm = sh - ins.t - ins.b;
+    if (dw <= 0 || dh <= 0 || swm <= 0 || shm <= 0) {
+        ctx.drawImage(img, x, y, w, h);
+        return true;
+    }
+    const sx3 = [0, ins.l, sw - ins.r];
+    const sy3 = [0, ins.t, sh - ins.b];
+    const sW3 = [ins.l, swm, ins.r];
+    const sH3 = [ins.t, shm, ins.b];
+    const dx3 = [x, x + L, x + w - R];
+    const dy3 = [y, y + T, y + h - B];
+    const dW3 = [L, dw, R];
+    const dH3 = [T, dh, B];
+    for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+            if (sW3[c] <= 0 || sH3[r] <= 0)
+                continue;
+            ctx.drawImage(img, sx3[c], sy3[r], sW3[c], sH3[r], dx3[c], dy3[r], dW3[c], dH3[r]);
+        }
+    }
+    return true;
+}
+
+});
+
 __def("render/renderer.js", function(module, exports, require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TALENT_PANEL = exports.SIDE_BAR = exports.RESULT_OVER = exports.RESULT_VICTORY = exports.hitCatHouseNext = exports.hitCatHousePrev = exports.hitCatHouseUnlock = exports.hitCatHouseInteract = exports.hitCatHouseBack = exports.CAT_HOUSE_PAGES = exports.CATS_PER_PAGE = exports.CAT_HOUSE_LAYOUT = exports.HOME_DECO = exports.HOME = exports.READY_TALENT = exports.CAT_HOUSE_ENTRY = exports.PAUSE_PANEL = exports.TALENT_STRIP = exports.EVO = exports.JAR = exports.HUD_BTNS = exports.HUD_CARDS = void 0;
+exports.uiArt = uiArt;
+exports.drawSlot = drawSlot;
 exports.hitHudBtn = hitHudBtn;
 exports.hitPauseBtn = hitPauseBtn;
 exports.hitCatChip = hitCatChip;
@@ -1883,6 +2147,27 @@ exports.hitTalentClose = hitTalentClose;
 exports.hitTalentReset = hitTalentReset;
 const config_1 = require("../config");
 const state_1 = require("../core/state");
+const nineslice_1 = require("./nineslice");
+const assetSlots_1 = require("./assetSlots");
+const SLOT_MAP = {};
+for (const it of assetSlots_1.SLOTS)
+    SLOT_MAP[it.key] = it;
+function uiArt(s, key, state) {
+    if (state) {
+        const st = s.uiImages[`${key}@${state}`];
+        if (st)
+            return st;
+    }
+    return s.uiImages[key] || undefined;
+}
+function drawSlot(ctx, s, key, x, y, w, h, state) {
+    const img = uiArt(s, key, state);
+    if (!img)
+        return false;
+    const slot = SLOT_MAP[key];
+    const ins = (slot === null || slot === void 0 ? void 0 : slot.ins) || { l: 0, t: 0, r: 0, b: 0 };
+    return (0, nineslice_1.nineSlice)(ctx, img, x, y, w, h, ins);
+}
 function drawBall(ctx, x, y, r, color, alpha = 1, angle = 0, art) {
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -1975,7 +2260,12 @@ function drawPaw(ctx, cx, cy, r) {
         ctx.fill();
     }
 }
-function drawBackdrop(ctx) {
+function drawBackdrop(ctx, s) {
+    const bgImg = s ? s.uiImages.bg_game : undefined;
+    if (bgImg) {
+        ctx.drawImage(bgImg, 0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+        return;
+    }
     const bg = ctx.createLinearGradient(0, 0, 0, config_1.DESIGN_HEIGHT);
     bg.addColorStop(0, '#FFF7F2');
     bg.addColorStop(0.45, '#FFEFEA');
@@ -2048,6 +2338,11 @@ function drawJar(ctx, s) {
     ctx.restore();
     drawBall(ctx, cx, cy, 15, config_1.LEVELS[0].color, 1, 0, s.ballImage(1));
 }
+function panelA(ctx, s, key, x, y, w, h, r, fill = 'rgba(255,252,249,0.94)', state) {
+    if (drawSlot(ctx, s, key, x, y, w, h, state))
+        return;
+    panel(ctx, x, y, w, h, r, fill);
+}
 function drawHud(ctx, s) {
     if (s.mode === 'clear') {
         drawClearHud(ctx, s);
@@ -2058,7 +2353,7 @@ function drawHud(ctx, s) {
     const S = exports.HUD_CARDS.score;
     const N = exports.HUD_CARDS.next;
     ctx.textBaseline = 'alphabetic';
-    panel(ctx, S.x, S.y, S.w, S.h, 18);
+    panelA(ctx, s, 'card_score', S.x, S.y, S.w, S.h, 18);
     ctx.textAlign = 'left';
     ctx.fillStyle = mute;
     ctx.font = '10px -apple-system, sans-serif';
@@ -2091,7 +2386,7 @@ function drawHud(ctx, s) {
     ctx.fillStyle = 'rgba(91,75,72,0.62)';
     ctx.font = 'bold 10px -apple-system, sans-serif';
     ctx.fillText(`第${s.stage}关`, cx, cy + 3.5);
-    panel(ctx, N.x, N.y, N.w, N.h, 16);
+    panelA(ctx, s, 'card_next', N.x, N.y, N.w, N.h, 16);
     const preview = s.previewLevels;
     ctx.textAlign = 'center';
     ctx.fillStyle = mute;
@@ -2103,12 +2398,12 @@ function drawHud(ctx, s) {
     if (preview.length > 1) {
         drawBall(ctx, N.x + N.w - 12, N.y + N.h - 13, 8, config_1.LEVELS[Math.min(preview[1], config_1.MAX_LEVEL)].color, 0.9, 0, s.ballImage(preview[1]));
     }
-    drawSquareBtn(ctx, exports.HUD_BTNS.pause, 'pause');
-    drawSquareBtn(ctx, exports.HUD_BTNS.settings, 'settings', config_1.FEEDBACK.vibrate);
+    drawSquareBtn(ctx, s, exports.HUD_BTNS.pause, 'pause');
+    drawSquareBtn(ctx, s, exports.HUD_BTNS.settings, 'settings', config_1.FEEDBACK.vibrate);
     drawCatHouseEntry(ctx, s);
 }
-function drawSquareBtn(ctx, R, kind, on = true) {
-    panel(ctx, R.x, R.y, R.w, R.h, 11);
+function drawSquareBtn(ctx, s, R, kind, on = true) {
+    panelA(ctx, s, 'btn_square', R.x, R.y, R.w, R.h, 11);
     const cx = R.x + R.w / 2;
     const cy = R.y + R.h / 2;
     ctx.save();
@@ -2407,7 +2702,7 @@ function render(ctx, s) {
         const k = s.shake * 3;
         ctx.translate((Math.random() - 0.5) * k, (Math.random() - 0.5) * k);
     }
-    drawBackdrop(ctx);
+    drawBackdrop(ctx, s);
     const groundY = state_1.WORLD.groundY;
     drawJar(ctx, s);
     const dangerY = config_1.RULES.dangerLineY;
@@ -2815,12 +3110,18 @@ function drawCatHouse(ctx, s) {
     const pages = catHousePages(filter);
     const page = Math.max(0, Math.min(pages - 1, s.catHousePage));
     ctx.save();
-    const bg = ctx.createLinearGradient(0, 0, 0, config_1.DESIGN_HEIGHT);
-    bg.addColorStop(0, '#FFF9F1');
-    bg.addColorStop(0.6, '#FDEFE3');
-    bg.addColorStop(1, '#FCE6D6');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+    const houseBg = s.uiImages.bg_house;
+    if (houseBg) {
+        ctx.drawImage(houseBg, 0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+    }
+    else {
+        const bg = ctx.createLinearGradient(0, 0, 0, config_1.DESIGN_HEIGHT);
+        bg.addColorStop(0, '#FFF9F1');
+        bg.addColorStop(0.6, '#FDEFE3');
+        bg.addColorStop(1, '#FCE6D6');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
+    }
     const B = L.back;
     ctx.save();
     ctx.beginPath();
@@ -2862,6 +3163,15 @@ function drawCatHouse(ctx, s) {
         const r = rects[i];
         const active = t.id === filter;
         ctx.save();
+        if (drawSlot(ctx, s, 'pill_tab', r.x, r.y, r.w, r.h, active ? 'on' : 'off')) {
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = active ? '#ffffff' : '#8A6A52';
+            ctx.font = `bold ${active ? 12.5 : 11.5}px -apple-system, sans-serif`;
+            ctx.fillText(t.label, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+            ctx.restore();
+            return;
+        }
         roundRect(ctx, r.x, r.y, r.w, r.h, r.h / 2);
         if (active) {
             const g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
@@ -2901,18 +3211,20 @@ function drawCatHouse(ctx, s) {
         const cx = x + L.cellW / 2;
         const locked = n === 0;
         const full = n >= config_1.CAT_CAP_PER_KIND;
-        ctx.save();
-        roundRect(ctx, x, y, L.cellW, L.cellH, 12);
-        ctx.fillStyle = locked ? 'rgba(240,230,220,0.92)' : '#FFFDFA';
-        ctx.fill();
-        ctx.strokeStyle = locked
-            ? 'rgba(206,180,158,0.75)'
-            : full
-                ? 'rgba(240,135,60,0.95)'
-                : 'rgba(243,201,172,0.95)';
-        ctx.lineWidth = full ? 2.4 : 1.6;
-        ctx.stroke();
-        ctx.restore();
+        if (!drawSlot(ctx, s, 'card_cat', x, y, L.cellW, L.cellH, locked ? 'locked' : full ? 'full' : 'owned')) {
+            ctx.save();
+            roundRect(ctx, x, y, L.cellW, L.cellH, 12);
+            ctx.fillStyle = locked ? 'rgba(240,230,220,0.92)' : '#FFFDFA';
+            ctx.fill();
+            ctx.strokeStyle = locked
+                ? 'rgba(206,180,158,0.75)'
+                : full
+                    ? 'rgba(240,135,60,0.95)'
+                    : 'rgba(243,201,172,0.95)';
+            ctx.lineWidth = full ? 2.4 : 1.6;
+            ctx.stroke();
+            ctx.restore();
+        }
         const faceR = 26;
         const faceY = y + 38;
         if (locked) {
@@ -2945,14 +3257,17 @@ function drawCatHouse(ctx, s) {
         ctx.font = 'bold 10.5px -apple-system, sans-serif';
         ctx.fillText(kind.name, cx, y + L.cellH - 8);
         const tag = locked ? '未解锁' : full ? '已集满' : '已收集';
+        const tagState = locked ? 'locked' : full ? 'full' : 'owned';
         ctx.save();
         ctx.font = 'bold 8px -apple-system, sans-serif';
         const tw = ctx.measureText(tag).width + 9;
         const tx = x + L.cellW - tw - 4;
         const ty = y + 4;
-        roundRect(ctx, tx, ty, tw, 13, 6.5);
-        ctx.fillStyle = locked ? 'rgba(214,196,180,0.92)' : freeTagColor(full);
-        ctx.fill();
+        if (!drawSlot(ctx, s, 'tag_state', tx, ty, tw, 13, tagState)) {
+            roundRect(ctx, tx, ty, tw, 13, 6.5);
+            ctx.fillStyle = locked ? 'rgba(214,196,180,0.92)' : freeTagColor(full);
+            ctx.fill();
+        }
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = locked ? 'rgba(255,255,255,0.95)' : '#ffffff';
@@ -2973,6 +3288,15 @@ function drawCatHouse(ctx, s) {
         : `当前解锁进度: ${pct}% · 解锁更多猫咪获得专属特权！`, config_1.DESIGN_WIDTH / 2, 512);
     const btn = (r, label, primary) => {
         ctx.save();
+        if (drawSlot(ctx, s, primary ? 'btn_primary' : 'btn_secondary', r.x, r.y, r.w, r.h)) {
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = primary ? '#ffffff' : '#8A6A52';
+            ctx.font = 'bold 13px -apple-system, sans-serif';
+            ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+            ctx.restore();
+            return;
+        }
         roundRect(ctx, r.x, r.y, r.w, r.h, r.h / 2);
         if (primary) {
             const g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
@@ -3162,18 +3486,20 @@ function drawVictory(ctx, s) {
     ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
     drawRibbon(ctx, '过关大吉！', '合成大肥猫！');
     drawCatEars(ctx, config_1.DESIGN_WIDTH / 2, P.y, 122, 38, '#F6BE97');
-    ctx.save();
-    ctx.shadowColor = 'rgba(120,70,50,0.28)';
-    ctx.shadowBlur = 18;
-    ctx.shadowOffsetY = 8;
-    roundRect(ctx, P.x, P.y, P.w, P.h, 26);
-    ctx.fillStyle = '#FFF6EA';
-    ctx.fill();
-    ctx.restore();
-    roundRect(ctx, P.x, P.y, P.w, P.h, 26);
-    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
-    ctx.lineWidth = 3;
-    ctx.stroke();
+    if (!drawSlot(ctx, s, 'panel_ear', P.x, P.y, P.w, P.h)) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(120,70,50,0.28)';
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 8;
+        roundRect(ctx, P.x, P.y, P.w, P.h, 26);
+        ctx.fillStyle = '#FFF6EA';
+        ctx.fill();
+        ctx.restore();
+        roundRect(ctx, P.x, P.y, P.w, P.h, 26);
+        ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+    }
     const ratio = Math.min(1, s.stageProgress / Math.max(1, s.target));
     const stars = ratio >= 1 ? 3 : ratio >= 0.7 ? 2 : 1;
     for (let i = 0; i < 3; i++) {
@@ -3194,12 +3520,14 @@ function drawVictory(ctx, s) {
     ctx.font = '11px -apple-system, sans-serif';
     ctx.fillText(`累计 ${fmtNum(s.score)} 分 · 历史最高 ${fmtNum(s.best)} 分`, config_1.DESIGN_WIDTH / 2, V.scoreY + 28);
     const R = V.reward;
-    roundRect(ctx, R.x, R.y, R.w, R.h, 14);
-    ctx.fillStyle = '#FFF1E0';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(240,180,120,0.5)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    if (!drawSlot(ctx, s, 'card_reward', R.x, R.y, R.w, R.h)) {
+        roundRect(ctx, R.x, R.y, R.w, R.h, 14);
+        ctx.fillStyle = '#FFF1E0';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(240,180,120,0.5)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+    }
     ctx.fillStyle = 'rgba(138,100,73,0.85)';
     ctx.font = 'bold 11px -apple-system, sans-serif';
     ctx.fillText('获得奖励', R.x + R.w / 2, R.y + 16);
@@ -3242,12 +3570,14 @@ function drawVictory(ctx, s) {
         ctx.fillText(c[0], cx - 12, R.y + 66);
     });
     const U = V.unlock;
-    roundRect(ctx, U.x, U.y, U.w, U.h, 22);
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(240,170,110,0.55)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    if (!drawSlot(ctx, s, 'pill_unlock', U.x, U.y, U.w, U.h)) {
+        roundRect(ctx, U.x, U.y, U.w, U.h, 22);
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(240,170,110,0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+    }
     const kindName = config_1.CAT_KINDS[s.catVariant] ? config_1.CAT_KINDS[s.catVariant].name : '小猫';
     drawCatChip(ctx, U.x + 24, U.y + U.h / 2, 13, s);
     ctx.textAlign = 'left';
