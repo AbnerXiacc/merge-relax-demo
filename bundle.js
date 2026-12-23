@@ -420,9 +420,12 @@ function collideGround(b, w) {
 const TOPPLE_CHANCE = 0.08;
 const TOPPLE_SPEED = 16;
 function applyToplle(upper, w) {
+    var _a, _b;
     if (upper.asleep)
         return;
-    if (upper.x - upper.r < 2 || upper.x + upper.r > w.width - 2)
+    const wl = (_a = w.left) !== null && _a !== void 0 ? _a : 0;
+    const wr = (_b = w.right) !== null && _b !== void 0 ? _b : w.width;
+    if (upper.x - upper.r < wl + 2 || upper.x + upper.r > wr - 2)
         return;
     if (Math.abs(upper.vx) > 30)
         return;
@@ -485,11 +488,14 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
             const nx = dx / dist;
             const ny = dy / dist;
             const overlap = minDist - dist;
-            const push = Math.min(overlap / 2 + 0.02, 7);
-            a.x -= nx * push;
-            a.y -= ny * push;
-            b.x += nx * push;
-            b.y += ny * push;
+            const push = Math.min(overlap + 0.04, 14);
+            const invA = 1 / (a.r * a.r);
+            const invB = 1 / (b.r * b.r);
+            const invSum = invA + invB;
+            a.x -= nx * push * (invA / invSum);
+            a.y -= ny * push * (invA / invSum);
+            b.x += nx * push * (invB / invSum);
+            b.y += ny * push * (invB / invSum);
             a.asleep = false;
             b.asleep = false;
             a.landed = true;
@@ -498,11 +504,11 @@ function substep(balls, w, dt, radiusOf, maxLevel, allowMerge = true) {
             const rvy = b.vy - a.vy;
             const vn = rvx * nx + rvy * ny;
             if (vn < 0) {
-                const jImp = (-(1 + w.restitution) * vn) / 2;
-                a.vx -= jImp * nx;
-                a.vy -= jImp * ny;
-                b.vx += jImp * nx;
-                b.vy += jImp * ny;
+                const jImp = (-(1 + w.restitution) * vn) / invSum;
+                a.vx -= jImp * nx * invA;
+                a.vy -= jImp * ny * invA;
+                b.vx += jImp * nx * invB;
+                b.vy += jImp * ny * invB;
             }
             applyContactFriction(a, b, w);
             if (Math.abs(ny) > 0.9 && Math.abs(vn) < 30) {
@@ -663,6 +669,7 @@ class GameState {
         this.catVariant = 0;
         this.catHouseOpen = false;
         this.shopOpen = false;
+        this.shopReturn = 'house';
         this.shopFilter = 'all';
         this.shopPage = 0;
         this.walletCoin = 0;
@@ -1628,6 +1635,8 @@ function adRefill(kind) {
             }
             else if ((0, renderer_1.hitShopClose)(p.x, p.y)) {
                 state.shopOpen = false;
+                if (state.shopReturn === 'home')
+                    state.catHouseOpen = false;
             }
         }
         return;
@@ -1650,6 +1659,15 @@ function adRefill(kind) {
         else if ((0, renderer_1.hitCatHouseShop)(p.x, p.y)) {
             state.shopPage = 0;
             state.shopFilter = 'all';
+            state.shopReturn = 'house';
+            state.shopOpen = true;
+        }
+        else if ((0, renderer_1.hitCatHouseCell)(p.x, p.y) >= 0) {
+            const seq = state.catHousePage * 12 + (0, renderer_1.hitCatHouseCell)(p.x, p.y);
+            const kind = (0, renderer_1.catKindIndices)(state.catHouseFilter)[seq];
+            state.shopFilter = 'all';
+            state.shopPage = kind === undefined ? 0 : Math.floor(kind / 9);
+            state.shopReturn = 'house';
             state.shopOpen = true;
         }
         else if ((0, renderer_1.hitCatHouseUnlock)(p.x, p.y)) {
@@ -1714,8 +1732,14 @@ function adRefill(kind) {
         if ((0, renderer_1.hitHomeWallet)(p.x, p.y) >= 0) {
             state.catHouseOpen = true;
             state.shopOpen = true;
+            state.shopReturn = 'home';
             state.shopFilter = 'all';
             state.shopPage = 0;
+        }
+        if ((0, renderer_1.hitReadyCatHouse)(p.x, p.y)) {
+            state.catHouseOpen = true;
+            state.shopReturn = 'home';
+            return;
         }
         return;
     }
@@ -2341,6 +2365,7 @@ exports.catKindIndices = catKindIndices;
 exports.catHousePages = catHousePages;
 exports.catTabRects = catTabRects;
 exports.hitCatHouseClose = hitCatHouseClose;
+exports.hitCatHouseCell = hitCatHouseCell;
 exports.hitCatTab = hitCatTab;
 exports.shopTabRects = shopTabRects;
 exports.shopCellRect = shopCellRect;
@@ -3289,7 +3314,7 @@ function drawHome(ctx, s) {
     ctx.fillText('猫舍收藏', C.x + 44, C.y + 18);
     ctx.fillStyle = 'rgba(91,75,72,0.45)';
     ctx.font = '9px -apple-system, sans-serif';
-    ctx.fillText(`${s.cats}/${s.catCap} 只 · 点进兑换`, C.x + 44, C.y + 33);
+    ctx.fillText(`${s.cats}/${s.catCap} 只 · 点进猫舍`, C.x + 44, C.y + 33);
     const C2 = exports.HOME.card2;
     homeTile(ctx, C2.x, C2.y, C2.w, C2.h);
     ctx.textAlign = 'left';
@@ -3310,7 +3335,7 @@ function drawHome(ctx, s) {
     ctx.fillText('点住左右拖动瞄准，松手落球 · 两只同款猫会合成', config_1.DESIGN_WIDTH / 2, py + 11);
     ctx.fillStyle = 'rgba(91,75,72,0.28)';
     ctx.font = '8px -apple-system, sans-serif';
-    ctx.fillText('v0.0.16', config_1.DESIGN_WIDTH / 2, py + 35);
+    ctx.fillText('v0.0.17', config_1.DESIGN_WIDTH / 2, py + 35);
     ctx.textBaseline = 'alphabetic';
     ctx.restore();
 }
@@ -3382,6 +3407,20 @@ function inRect(x, y, r) {
 }
 const hitCatHouseBack = (x, y) => inRect(x, y, exports.CAT_HOUSE_LAYOUT.back);
 exports.hitCatHouseBack = hitCatHouseBack;
+function hitCatHouseCell(x, y) {
+    const L = exports.CAT_HOUSE_LAYOUT;
+    const gridW = L.cols * L.cellW + (L.cols - 1) * L.gapX;
+    const left = (config_1.DESIGN_WIDTH - gridW) / 2;
+    for (let k = 0; k < exports.CATS_PER_PAGE; k++) {
+        const col = k % L.cols;
+        const row = Math.floor(k / L.cols);
+        const rx = left + col * (L.cellW + L.gapX);
+        const ry = L.top + row * (L.cellH + L.gapY);
+        if (x >= rx && x <= rx + L.cellW && y >= ry && y <= ry + L.cellH)
+            return k;
+    }
+    return -1;
+}
 const hitCatHouseInteract = (x, y) => inRect(x, y, exports.CAT_HOUSE_LAYOUT.interact);
 exports.hitCatHouseInteract = hitCatHouseInteract;
 const hitCatHouseUnlock = (x, y) => inRect(x, y, exports.CAT_HOUSE_LAYOUT.unlock);
