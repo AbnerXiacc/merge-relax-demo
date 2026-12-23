@@ -3181,8 +3181,8 @@ function drawCatHouse(ctx, s) {
         if (drawSlot(ctx, s, 'pill_tab', r.x, r.y, r.w, r.h, active ? 'on' : 'off')) {
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillStyle = active ? '#ffffff' : '#8A6A52';
-            ctx.font = `bold ${active ? 12.5 : 11.5}px -apple-system, sans-serif`;
+            ctx.fillStyle = active ? '#7A3B1E' : '#8A6A52';
+            ctx.font = `bold ${active ? 12 : 11.5}px -apple-system, sans-serif`;
             ctx.fillText(t.label, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
             ctx.restore();
             return;
@@ -3304,9 +3304,12 @@ function drawCatHouse(ctx, s) {
         const fw = Math.max(0, Math.min(1, ratio)) * barW;
         if (fw > 2) {
             ctx.save();
+            const bg2 = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+            bg2.addColorStop(0, '#F59A45');
+            bg2.addColorStop(1, '#FBC15E');
             roundRect(ctx, barX, barY, Math.max(12, fw), 12, 6);
-            ctx.clip();
-            drawSlot(ctx, s, 'bar_progress', barX, barY, barW, 12, 'fill');
+            ctx.fillStyle = bg2;
+            ctx.fill();
             ctx.restore();
         }
     }
@@ -3540,7 +3543,7 @@ function drawVictory(ctx, s) {
     ctx.fillStyle = 'rgba(58,40,34,0.42)';
     ctx.fillRect(0, 0, config_1.DESIGN_WIDTH, config_1.DESIGN_HEIGHT);
     drawSlot(ctx, s, 'deco_confetti', 0, 0, config_1.DESIGN_WIDTH, 180);
-    if (!drawSlot(ctx, s, 'ribbon_gold', -6, 14, config_1.DESIGN_WIDTH + 12, 92, 'win')) {
+    if (!drawSlot(ctx, s, 'ribbon_gold', -4, 12, config_1.DESIGN_WIDTH + 8, 94, 'win')) {
         drawRibbon(ctx, '过关大吉！', '合成大肥猫！');
     }
     else {
@@ -3550,9 +3553,9 @@ function drawVictory(ctx, s) {
             ctx.textBaseline = 'middle';
             ctx.fillStyle = '#8A4A14';
             ctx.font = 'bold 21px -apple-system, sans-serif';
-            ctx.fillText('过关大吉！', config_1.DESIGN_WIDTH / 2, 46);
+            ctx.fillText('过关大吉！', config_1.DESIGN_WIDTH / 2, 40);
             ctx.font = 'bold 12.5px -apple-system, sans-serif';
-            ctx.fillText('合成大肥猫！', config_1.DESIGN_WIDTH / 2, 65);
+            ctx.fillText('合成大肥猫！', config_1.DESIGN_WIDTH / 2, 60);
             ctx.restore();
         }
     }
